@@ -69,7 +69,9 @@ public class PedidoResponseDTO {
         private BigDecimal precioUnitario;
         private String tipoFlor;
         private String colorFlor;
+        private String colorRamo;
         private String adicionesJson;
+        private List<AdicionPedidoDTO> adiciones;
         private List<ComposicionRamoDTO> flores;
 
         public String getNombreRamo() { return nombreRamo; }
@@ -82,9 +84,29 @@ public class PedidoResponseDTO {
         public void setTipoFlor(String tipoFlor) { this.tipoFlor = tipoFlor; }
         public String getColorFlor() { return colorFlor; }
         public void setColorFlor(String colorFlor) { this.colorFlor = colorFlor; }
+        public String getColorRamo() { return colorRamo; }
+        public void setColorRamo(String colorRamo) { this.colorRamo = colorRamo; }
         public String getAdicionesJson() { return adicionesJson; }
         public void setAdicionesJson(String adicionesJson) { this.adicionesJson = adicionesJson; }
+        public List<AdicionPedidoDTO> getAdiciones() { return adiciones; }
+        public void setAdiciones(List<AdicionPedidoDTO> adiciones) { this.adiciones = adiciones; }
         public List<ComposicionRamoDTO> getFlores() { return flores; }
         public void setFlores(List<ComposicionRamoDTO> flores) { this.flores = flores; }
+    }
+
+    public static class AdicionPedidoDTO {
+        private String nombre;
+        private Integer cantidad;
+        private BigDecimal precioUnitario;
+        private BigDecimal subtotal;
+
+        public String getNombre() { return nombre; }
+        public void setNombre(String nombre) { this.nombre = nombre; }
+        public Integer getCantidad() { return cantidad; }
+        public void setCantidad(Integer cantidad) { this.cantidad = cantidad; }
+        public BigDecimal getPrecioUnitario() { return precioUnitario; }
+        public void setPrecioUnitario(BigDecimal precioUnitario) { this.precioUnitario = precioUnitario; }
+        public BigDecimal getSubtotal() { return subtotal; }
+        public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
     }
 }

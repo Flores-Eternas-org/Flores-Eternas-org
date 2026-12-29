@@ -83,11 +83,17 @@ public class PedidoRequestDTO {
     public static class ItemPedidoDTO {
         private Long idRamo;
         private Integer cantidad;
+        private Long colorId;
+        private List<AdicionRequest> adiciones;
 
         public Long getIdRamo() { return idRamo; }
         public void setIdRamo(Long idRamo) { this.idRamo = idRamo; }
         public Integer getCantidad() { return cantidad; }
         public void setCantidad(Integer cantidad) { this.cantidad = cantidad; }
+        public Long getColorId() { return colorId; }
+        public void setColorId(Long colorId) { this.colorId = colorId; }
+        public List<AdicionRequest> getAdiciones() { return adiciones; }
+        public void setAdiciones(List<AdicionRequest> adiciones) { this.adiciones = adiciones; }
     }
 
     public static class AdicionRequest {

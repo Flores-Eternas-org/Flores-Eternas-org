@@ -22,3 +22,30 @@ CREATE TABLE IF NOT EXISTS tipo_flor_precio (
     precio NUMERIC(12,2) NOT NULL,
     CONSTRAINT uq_tipo_flor_precio_cantidad UNIQUE (id_tipo_flor, cantidad)
 );
+
+CREATE TABLE IF NOT EXISTS ramo_color (
+    id_ramo_color BIGSERIAL PRIMARY KEY,
+    id_ramo BIGINT NOT NULL REFERENCES ramo(id_ramo) ON DELETE CASCADE,
+    id_color_flor BIGINT NOT NULL REFERENCES color_flor(id_color_flor) ON DELETE CASCADE,
+    CONSTRAINT uq_ramo_color UNIQUE (id_ramo, id_color_flor)
+);
+
+CREATE TABLE IF NOT EXISTS ramo_adicion (
+    id_ramo_adicion BIGSERIAL PRIMARY KEY,
+    id_ramo BIGINT NOT NULL REFERENCES ramo(id_ramo) ON DELETE CASCADE,
+    id_inventario BIGINT NOT NULL REFERENCES inventario(id_inventario) ON DELETE CASCADE,
+    CONSTRAINT uq_ramo_adicion UNIQUE (id_ramo, id_inventario)
+);
+
+ALTER TABLE detalle_pedido
+    ADD COLUMN IF NOT EXISTS color_ramo VARCHAR(100);
+
+CREATE TABLE IF NOT EXISTS detalle_pedido_adicion (
+    id_detalle_pedido_adicion BIGSERIAL PRIMARY KEY,
+    id_detalle_pedido BIGINT NOT NULL REFERENCES detalle_pedido(id) ON DELETE CASCADE,
+    id_inventario BIGINT NOT NULL REFERENCES inventario(id_inventario),
+    nombre_adicion VARCHAR(150),
+    cantidad INTEGER NOT NULL,
+    precio_unitario NUMERIC(12,2) NOT NULL,
+    subtotal NUMERIC(12,2) NOT NULL
+);

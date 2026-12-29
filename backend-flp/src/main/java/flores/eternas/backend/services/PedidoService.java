@@ -39,6 +39,9 @@ public class PedidoService {
     private final CategoriaRamoRepository categoriaRamoRepository;
     private final DetalleAnadidoRepository detalleAnadidoRepository;
     private final DetallePedidoRepository detallePedidoRepository;
+    private final DetallePedidoAdicionRepository detallePedidoAdicionRepository;
+    private final RamoColorRepository ramoColorRepository;
+    private final RamoAdicionRepository ramoAdicionRepository;
     private final PersonaRepository personaRepository;
     private final EmailService emailService;
     private final ReservaStockService reservaStockService;
@@ -58,6 +61,9 @@ public class PedidoService {
             CategoriaRamoRepository categoriaRamoRepository,
             DetalleAnadidoRepository detalleAnadidoRepository,
             DetallePedidoRepository detallePedidoRepository,
+            DetallePedidoAdicionRepository detallePedidoAdicionRepository,
+            RamoColorRepository ramoColorRepository,
+            RamoAdicionRepository ramoAdicionRepository,
             PersonaRepository personaRepository,
             EmailService emailService,
             ReservaStockService reservaStockService,
@@ -72,6 +78,9 @@ public class PedidoService {
         this.categoriaRamoRepository = categoriaRamoRepository;
         this.detalleAnadidoRepository = detalleAnadidoRepository;
         this.detallePedidoRepository = detallePedidoRepository;
+        this.detallePedidoAdicionRepository = detallePedidoAdicionRepository;
+        this.ramoColorRepository = ramoColorRepository;
+        this.ramoAdicionRepository = ramoAdicionRepository;
         this.personaRepository = personaRepository;
         this.emailService = emailService;
         this.reservaStockService = reservaStockService;
@@ -102,19 +111,27 @@ public class PedidoService {
             adicionesJson.append("[");
             for (int i = 0; i < request.getAdiciones().size(); i++) {
                 var adicionReq = request.getAdiciones().get(i);
+                if (adicionReq == null || adicionReq.getInventarioId() == null) {
+                    throw new ValidacionException("Cada adición debe indicar un insumo válido.");
+                }
+                int cantidadAdicion = adicionReq.getCantidad() != null ? adicionReq.getCantidad() : 1;
+                if (cantidadAdicion <= 0) {
+                    throw new ValidacionException("La cantidad de cada adición debe ser mayor a cero.");
+                }
                 Inventario inventario = inventarioRepository.findById(adicionReq.getInventarioId())
                         .orElseThrow(() -> new RuntimeException("Adicion no encontrada"));
-                cantidadesPorAdicion.merge(inventario.getId(), adicionReq.getCantidad(), Integer::sum);
+                cantidadesPorAdicion.merge(inventario.getId(), cantidadAdicion, Integer::sum);
 
-                BigDecimal subtotal = inventario.getPrecioCosto()
-                        .multiply(BigDecimal.valueOf(adicionReq.getCantidad()));
+                BigDecimal precioUnitario = precioVentaEfectivo(inventario);
+                BigDecimal subtotal = precioUnitario
+                        .multiply(BigDecimal.valueOf(cantidadAdicion));
                 precioAdiciones = precioAdiciones.add(subtotal);
 
                 if (i > 0) adicionesJson.append(",");
                 adicionesJson.append("{")
                         .append("\"nombre\":\"").append(escapeJson(inventario.getNombreInventario())).append("\",")
-                        .append("\"cantidad\":").append(adicionReq.getCantidad()).append(",")
-                        .append("\"precio\":").append(inventario.getPrecioCosto())
+                        .append("\"cantidad\":").append(cantidadAdicion).append(",")
+                        .append("\"precio\":").append(precioUnitario)
                         .append("}");
             }
             adicionesJson.append("]");
@@ -266,6 +283,7 @@ public class PedidoService {
 
         BigDecimal total = BigDecimal.ZERO;
         List<DetallePedido> detalles = new ArrayList<>();
+        List<List<DetallePedidoAdicion>> adicionesPorDetalle = new ArrayList<>();
         Map<Long, Integer> cantidadesPorRamo = new LinkedHashMap<>();
         Map<Long, BigDecimal> consumoInsumos = new LinkedHashMap<>();
 
@@ -280,6 +298,16 @@ public class PedidoService {
                 Ramo ramo = ramoRepository.findById(itemReq.getIdRamo())
                         .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado: " + itemReq.getIdRamo()));
 
+                String colorRamo = null;
+                if (itemReq.getColorId() != null) {
+                    ColorFlor color = colorFlorRepository.findById(itemReq.getColorId())
+                            .orElseThrow(() -> new EntityNotFoundException("Color no encontrado: " + itemReq.getColorId()));
+                    if (!ramoColorRepository.existsByRamoIdAndColorFlorId(ramo.getId(), itemReq.getColorId())) {
+                        throw new ValidacionException("El color seleccionado no está disponible para este ramo.");
+                    }
+                    colorRamo = color.getDescripcionColor();
+                }
+
                 BigDecimal subtotal = ramo.getPrecioRamo().multiply(BigDecimal.valueOf(itemReq.getCantidad()));
                 total = total.add(subtotal);
                 cantidadesPorRamo.merge(ramo.getId(), itemReq.getCantidad(), Integer::sum);
@@ -287,11 +315,46 @@ public class PedidoService {
                         .forEach((insumoId, cantidadInsumo) ->
                                 consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
 
+                List<DetallePedidoAdicion> adicionesDetalle = new ArrayList<>();
+                if (itemReq.getAdiciones() != null) {
+                    for (PedidoRequestDTO.AdicionRequest adiReq : itemReq.getAdiciones()) {
+                        if (adiReq == null || adiReq.getInventarioId() == null) {
+                            throw new ValidacionException("Cada adición debe indicar un insumo válido.");
+                        }
+                        int cantidadPorRamo = adiReq.getCantidad() != null ? adiReq.getCantidad() : 1;
+                        if (cantidadPorRamo <= 0) {
+                            throw new ValidacionException("La cantidad de cada adición debe ser mayor a cero.");
+                        }
+                        if (!ramoAdicionRepository.existsByRamoIdAndInventarioId(ramo.getId(), adiReq.getInventarioId())) {
+                            throw new ValidacionException("La adición seleccionada no está disponible para este ramo.");
+                        }
+                        Inventario adicion = inventarioRepository.findById(adiReq.getInventarioId())
+                                .orElseThrow(() -> new EntityNotFoundException("Adición no encontrada: " + adiReq.getInventarioId()));
+                        int cantidadTotal = cantidadPorRamo * itemReq.getCantidad();
+                        BigDecimal precioUnitario = precioVentaEfectivo(adicion);
+                        BigDecimal subtotalAdicion = precioUnitario.multiply(BigDecimal.valueOf(cantidadTotal));
+                        total = total.add(subtotalAdicion);
+                        consumoEstandarService.calcularConsumoAdicion(adicion.getId(), cantidadTotal)
+                                .forEach((insumoId, cantidadInsumo) ->
+                                        consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
+
+                        DetallePedidoAdicion detalleAdicion = new DetallePedidoAdicion();
+                        detalleAdicion.setInventario(adicion);
+                        detalleAdicion.setNombreAdicion(adicion.getNombreInventario());
+                        detalleAdicion.setCantidad(cantidadTotal);
+                        detalleAdicion.setPrecioUnitario(precioUnitario);
+                        detalleAdicion.setSubtotal(subtotalAdicion);
+                        adicionesDetalle.add(detalleAdicion);
+                    }
+                }
+
                 DetallePedido detalle = new DetallePedido();
                 detalle.setRamo(ramo);
                 detalle.setCantidad(itemReq.getCantidad());
+                detalle.setColorRamo(colorRamo);
                 detalle.setPedido(null);
                 detalles.add(detalle);
+                adicionesPorDetalle.add(adicionesDetalle);
             }
         }
 
@@ -301,18 +364,26 @@ public class PedidoService {
                 adicionesJson.append("[");
                 for (int i = 0; i < request.getAdicionesPersonalizadas().size(); i++) {
                     var adicionReq = request.getAdicionesPersonalizadas().get(i);
+                    if (adicionReq == null || adicionReq.getInventarioId() == null) {
+                        throw new ValidacionException("Cada adición debe indicar un insumo válido.");
+                    }
+                    int cantidadAdicion = adicionReq.getCantidad() != null ? adicionReq.getCantidad() : 1;
+                    if (cantidadAdicion <= 0) {
+                        throw new ValidacionException("La cantidad de cada adición debe ser mayor a cero.");
+                    }
                     Inventario inventario = inventarioRepository.findById(adicionReq.getInventarioId())
                             .orElseThrow(() -> new RuntimeException("Adicion no encontrada"));
 
-                    BigDecimal subtotal = inventario.getPrecioCosto()
-                            .multiply(BigDecimal.valueOf(adicionReq.getCantidad()));
+                    BigDecimal precioUnitario = precioVentaEfectivo(inventario);
+                    BigDecimal subtotal = precioUnitario
+                            .multiply(BigDecimal.valueOf(cantidadAdicion));
                     total = total.add(subtotal);
 
                     if (i > 0) adicionesJson.append(",");
                     adicionesJson.append("{")
                             .append("\"nombre\":\"").append(escapeJson(inventario.getNombreInventario())).append("\",")
-                            .append("\"cantidad\":").append(adicionReq.getCantidad()).append(",")
-                            .append("\"precio\":").append(inventario.getPrecioCosto())
+                            .append("\"cantidad\":").append(cantidadAdicion).append(",")
+                            .append("\"precio\":").append(precioUnitario)
                             .append("}");
                 }
                 adicionesJson.append("]");
@@ -361,6 +432,7 @@ public class PedidoService {
                 detalle.setCantidadFlores(florReq.getCantidad());
                 detalle.setAdicionesJson(adicionesStr);
                 detalles.add(detalle);
+                adicionesPorDetalle.add(new ArrayList<>());
             }
         }
 
@@ -380,9 +452,16 @@ public class PedidoService {
         pedido.setPagoToken(UUID.randomUUID().toString());
         pedido = pedidoRepository.save(pedido);
 
-        for (DetallePedido detalle : detalles) {
+        for (int i = 0; i < detalles.size(); i++) {
+            DetallePedido detalle = detalles.get(i);
             detalle.setPedido(pedido);
-            detallePedidoRepository.save(detalle);
+            DetallePedido guardado = detallePedidoRepository.save(detalle);
+            if (i < adicionesPorDetalle.size()) {
+                for (DetallePedidoAdicion adicion : adicionesPorDetalle.get(i)) {
+                    adicion.setDetallePedido(guardado);
+                    detallePedidoAdicionRepository.save(adicion);
+                }
+            }
         }
 
         if (!cantidadesPorRamo.isEmpty()) {
@@ -528,10 +607,36 @@ public class PedidoService {
             }
             item.setTipoFlor(detalle.getTipoFlor());
             item.setColorFlor(detalle.getColorFlor());
+            item.setColorRamo(detalle.getColorRamo());
             item.setAdicionesJson(detalle.getAdicionesJson());
+            if (detalle.getId() != null) {
+                List<DetallePedidoAdicion> adiciones = detallePedidoAdicionRepository
+                        .findByDetallePedidoIdOrderByIdAsc(detalle.getId());
+                if (!adiciones.isEmpty()) {
+                    item.setAdiciones(adiciones.stream().map(adicion -> {
+                        PedidoResponseDTO.AdicionPedidoDTO adicionDTO = new PedidoResponseDTO.AdicionPedidoDTO();
+                        adicionDTO.setNombre(adicion.getNombreAdicion());
+                        adicionDTO.setCantidad(adicion.getCantidad());
+                        adicionDTO.setPrecioUnitario(adicion.getPrecioUnitario());
+                        adicionDTO.setSubtotal(adicion.getSubtotal());
+                        return adicionDTO;
+                    }).collect(java.util.stream.Collectors.toList()));
+                }
+            }
             items.add(item);
         }
         return items;
+    }
+
+    /**
+     * Precio de venta vigente de un insumo, con fallback al costo si no esta definido.
+     * @author santiago
+     */
+    private BigDecimal precioVentaEfectivo(Inventario inventario) {
+        if (inventario.getPrecioVenta() != null) {
+            return inventario.getPrecioVenta();
+        }
+        return inventario.getPrecioCosto() != null ? inventario.getPrecioCosto() : BigDecimal.ZERO;
     }
 
     private BigDecimal calcularPrecioUnitario(String tipoFlor) {

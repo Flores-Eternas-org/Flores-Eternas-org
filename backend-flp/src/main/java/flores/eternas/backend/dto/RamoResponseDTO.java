@@ -27,6 +27,8 @@ public class RamoResponseDTO {
     private boolean disponibleEfectivo;
     private CategoriaRamoDTO categoria;
     private List<DetalleRamoResponseDTO> detallesRamo;
+    private List<ColorFlorDTO> colores;
+    private List<RamoAdicionDTO> adiciones;
 
     @Getter
     @Setter

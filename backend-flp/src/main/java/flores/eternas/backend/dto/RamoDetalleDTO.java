@@ -16,6 +16,8 @@ public class RamoDetalleDTO {
     private Integer stockVendible;
     private String categoriaRamo;
     private List<ComposicionRamoDTO> composicion;
+    private List<ColorFlorDTO> colores;
+    private List<RamoAdicionDTO> adiciones;
 
     public RamoDetalleDTO() {}
 
@@ -41,4 +43,8 @@ public class RamoDetalleDTO {
     public void setCategoriaRamo(String categoriaRamo) { this.categoriaRamo = categoriaRamo; }
     public List<ComposicionRamoDTO> getComposicion() { return composicion; }
     public void setComposicion(List<ComposicionRamoDTO> composicion) { this.composicion = composicion; }
+    public List<ColorFlorDTO> getColores() { return colores; }
+    public void setColores(List<ColorFlorDTO> colores) { this.colores = colores; }
+    public List<RamoAdicionDTO> getAdiciones() { return adiciones; }
+    public void setAdiciones(List<RamoAdicionDTO> adiciones) { this.adiciones = adiciones; }
 }

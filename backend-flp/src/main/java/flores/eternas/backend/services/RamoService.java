@@ -8,6 +8,7 @@ import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,17 +27,29 @@ public class RamoService {
     private final CategoriaRamoRepository categoriaRamoRepository;
     private final TipoFlorRepository tipoFlorRepository;
     private final ColorFlorRepository colorFlorRepository;
+    private final RamoColorRepository ramoColorRepository;
+    private final RamoAdicionRepository ramoAdicionRepository;
+    private final InventarioRepository inventarioRepository;
+    private final InventarioService inventarioService;
     private final ReservaStockService reservaStockService;
 
     public RamoService(RamoRepository ramoRepository,
                        CategoriaRamoRepository categoriaRamoRepository,
                        TipoFlorRepository tipoFlorRepository,
                        ColorFlorRepository colorFlorRepository,
+                       RamoColorRepository ramoColorRepository,
+                       RamoAdicionRepository ramoAdicionRepository,
+                       InventarioRepository inventarioRepository,
+                       InventarioService inventarioService,
                        ReservaStockService reservaStockService) {
         this.ramoRepository = ramoRepository;
         this.categoriaRamoRepository = categoriaRamoRepository;
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
+        this.ramoColorRepository = ramoColorRepository;
+        this.ramoAdicionRepository = ramoAdicionRepository;
+        this.inventarioRepository = inventarioRepository;
+        this.inventarioService = inventarioService;
         this.reservaStockService = reservaStockService;
     }
 
@@ -231,6 +244,8 @@ public class RamoService {
         ramo.setDetallesRamo(detalles);
 
         Ramo guardado = ramoRepository.save(ramo);
+        reemplazarColores(guardado, dto.getColoresIds());
+        reemplazarAdiciones(guardado, dto.getAdicionesIds());
         return toResponseDTO(guardado, 0L);
     }
 
@@ -276,8 +291,80 @@ public class RamoService {
         }
 
         Ramo guardado = ramoRepository.save(ramo);
+        if (dto.getColoresIds() != null) {
+            reemplazarColores(guardado, dto.getColoresIds());
+        }
+        if (dto.getAdicionesIds() != null) {
+            reemplazarAdiciones(guardado, dto.getAdicionesIds());
+        }
         long reservado = reservaStockService.reservadoActivo(guardado.getId(), Instant.now());
         return toResponseDTO(guardado, reservado);
+    }
+
+    /**
+     * Reemplaza los colores disponibles de un ramo, validando que existan.
+     * @author santiago
+     */
+    private void reemplazarColores(Ramo ramo, List<Long> coloresIds) {
+        List<RamoColor> existentes = ramoColorRepository.findByRamoId(ramo.getId());
+        if (!existentes.isEmpty()) {
+            ramoColorRepository.deleteAll(existentes);
+            ramoColorRepository.flush();
+        }
+        List<RamoColor> nuevos = new ArrayList<>();
+        Set<Long> vistos = new HashSet<>();
+        if (coloresIds != null) {
+            for (Long colorId : coloresIds) {
+                if (colorId == null) {
+                    throw new ValidacionException("El color seleccionado no es válido.");
+                }
+                if (!vistos.add(colorId)) {
+                    continue;
+                }
+                ColorFlor color = colorFlorRepository.findById(colorId)
+                        .orElseThrow(() -> new EntityNotFoundException("Color no encontrado con id: " + colorId));
+                RamoColor ramoColor = new RamoColor();
+                ramoColor.setRamo(ramo);
+                ramoColor.setColorFlor(color);
+                nuevos.add(ramoColor);
+            }
+        }
+        if (!nuevos.isEmpty()) {
+            ramoColorRepository.saveAll(nuevos);
+        }
+    }
+
+    /**
+     * Reemplaza las adiciones opcionales de un ramo, validando que el insumo exista.
+     * @author santiago
+     */
+    private void reemplazarAdiciones(Ramo ramo, List<Long> adicionesIds) {
+        List<RamoAdicion> existentes = ramoAdicionRepository.findByRamoId(ramo.getId());
+        if (!existentes.isEmpty()) {
+            ramoAdicionRepository.deleteAll(existentes);
+            ramoAdicionRepository.flush();
+        }
+        List<RamoAdicion> nuevos = new ArrayList<>();
+        Set<Long> vistos = new HashSet<>();
+        if (adicionesIds != null) {
+            for (Long inventarioId : adicionesIds) {
+                if (inventarioId == null) {
+                    throw new ValidacionException("La adición seleccionada no es válida.");
+                }
+                if (!vistos.add(inventarioId)) {
+                    continue;
+                }
+                Inventario insumo = inventarioRepository.findById(inventarioId)
+                        .orElseThrow(() -> new EntityNotFoundException("Insumo no encontrado con id: " + inventarioId));
+                RamoAdicion ramoAdicion = new RamoAdicion();
+                ramoAdicion.setRamo(ramo);
+                ramoAdicion.setInventario(insumo);
+                nuevos.add(ramoAdicion);
+            }
+        }
+        if (!nuevos.isEmpty()) {
+            ramoAdicionRepository.saveAll(nuevos);
+        }
     }
 
     private void validarStockNoNegativo(Integer stock) {
@@ -392,6 +479,9 @@ public class RamoService {
                     .collect(Collectors.toList());
             dto.setComposicion(composicion);
         }
+
+        dto.setColores(obtenerColoresDTO(ramo.getId()));
+        dto.setAdiciones(obtenerAdicionesDTO(ramo.getId()));
 
         return dto;
     }
@@ -544,6 +634,49 @@ public class RamoService {
             }).collect(Collectors.toList()));
         }
 
+        dto.setColores(obtenerColoresDTO(ramo.getId()));
+        dto.setAdiciones(obtenerAdicionesDTO(ramo.getId()));
+
         return dto;
+    }
+
+    /**
+     * Lista los colores configurados para un ramo.
+     * @author santiago
+     */
+    private List<ColorFlorDTO> obtenerColoresDTO(Long ramoId) {
+        if (ramoId == null) {
+            return Collections.emptyList();
+        }
+        return ramoColorRepository.findByRamoIdWithColor(ramoId).stream()
+                .map(rc -> new ColorFlorDTO(rc.getColorFlor().getId(), rc.getColorFlor().getDescripcionColor()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Lista las adiciones del ramo con su precio de venta y disponibilidad efectiva.
+     * @author santiago
+     */
+    private List<RamoAdicionDTO> obtenerAdicionesDTO(Long ramoId) {
+        if (ramoId == null) {
+            return Collections.emptyList();
+        }
+        return ramoAdicionRepository.findByRamoIdWithInventario(ramoId).stream()
+                .map(ra -> {
+                    Inventario insumo = ra.getInventario();
+                    InventarioDTO invDto = inventarioService.toDTO(insumo);
+                    BigDecimal precioVenta = invDto.getPrecioVenta() != null
+                            ? invDto.getPrecioVenta() : invDto.getPrecioCosto();
+                    return new RamoAdicionDTO(
+                            insumo.getId(),
+                            insumo.getNombreInventario(),
+                            insumo.getDescripcionInventario(),
+                            precioVenta,
+                            insumo.getUnidadMedida(),
+                            invDto.getStockVendible(),
+                            inventarioService.adicionDisponible(insumo)
+                    );
+                })
+                .collect(Collectors.toList());
     }
 }

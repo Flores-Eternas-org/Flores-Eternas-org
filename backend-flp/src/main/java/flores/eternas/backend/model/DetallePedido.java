@@ -42,6 +42,9 @@ public class DetallePedido {
     @Column(name = "color_flor")
     private String colorFlor;
 
+    @Column(name = "color_ramo")
+    private String colorRamo;
+
     @Column(name = "cantidad_flores")
     private Integer cantidadFlores;
 

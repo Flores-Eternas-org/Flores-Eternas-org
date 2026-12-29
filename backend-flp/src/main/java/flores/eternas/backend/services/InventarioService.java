@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -137,6 +138,35 @@ public class InventarioService {
                 disponible,
                 inventario.getEstado()
         );
+    }
+
+    /**
+     * Indica si una adicion puede venderse: debe estar disponible y, si tiene receta,
+     * todos sus insumos deben tener stock vendible suficiente para una unidad.
+     * @author santiago
+     */
+    @Transactional(readOnly = true)
+    public boolean adicionDisponible(Inventario adicion) {
+        if (adicion == null || adicion.getEstado() != Estado.DISPONIBLE) {
+            return false;
+        }
+        if (consumoEstandarService.tieneRecetaAdicion(adicion.getId())) {
+            Map<Long, BigDecimal> requeridos = consumoEstandarService.calcularConsumoAdicion(adicion.getId(), 1);
+            for (Map.Entry<Long, BigDecimal> req : requeridos.entrySet()) {
+                Inventario insumo = repository.findById(req.getKey()).orElse(null);
+                if (insumo == null || insumo.getEstado() != Estado.DISPONIBLE) {
+                    return false;
+                }
+                InventarioDTO dto = toDTO(insumo);
+                if (dto.getStockVendible() != null
+                        && dto.getStockVendible().compareTo(req.getValue()) < 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        InventarioDTO dto = toDTO(adicion);
+        return dto.getStockVendible() == null || dto.getStockVendible().compareTo(BigDecimal.ZERO) > 0;
     }
 
     private BigDecimal stockReservado(Inventario inventario) {

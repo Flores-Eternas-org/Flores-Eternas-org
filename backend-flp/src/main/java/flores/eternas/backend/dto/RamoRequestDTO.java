@@ -23,4 +23,6 @@ public class RamoRequestDTO {
     private Boolean disponible;
     private Integer stock;
     private List<DetalleRamoLineaDTO> detallesRamo;
+    private List<Long> coloresIds;
+    private List<Long> adicionesIds;
 }
