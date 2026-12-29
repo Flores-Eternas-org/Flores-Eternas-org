@@ -1,107 +1,215 @@
 <template>
-    <h2 class="text-[#7A4E2D] text-2xl font-radley mb-10">Selecciona los tipos de flor</h2>
+  <div class="max-w-4xl mx-auto pb-16">
+    <h2 class="text-[#7A4E2D] text-2xl font-radley mb-8 text-center sm:text-left">Diseña tu ramo personalizado</h2>
 
-    <div v-if="loading" class="flex gap-4 px-2 sm:px-6">
-      <div v-for="i in 4" :key="i" class="flex-shrink-0 w-36 sm:w-40 md:w-48 lg:w-56 h-64 rounded-xl bg-[#FFEDE3] animate-pulse" />
+    <div v-if="loading" class="flex gap-4 px-2">
+      <div v-for="i in 4" :key="i" class="flex-shrink-0 w-36 sm:w-44 h-44 rounded-xl bg-[#FFEDE3] animate-pulse" />
     </div>
 
-    <div v-else class="relative group mb-16 px-2 sm:px-0 w-full">
-      <button
-        class="arrow-btn absolute -left-2 sm:-left-8 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/90 shadow-md flex items-center justify-center text-[#7A4E2D] opacity-0 group-hover:opacity-100 transition-all duration-300 hover:bg-white active:scale-90"
-        :class="{ 'opacity-100': scrollLeft > 0 }"
-        @click="scrollSection(-1)"
-        aria-label="Anterior"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
-
-      <div
-        ref="scrollContainer"
-        class="flex gap-4 overflow-x-auto scroll-smooth pt-4 pb-2 scrollbar-hide snap-x snap-mandatory"
-        @scroll="onScroll"
-      >
-        <div
-          v-for="flor in tiposFlor"
-          :key="flor.id"
-          :class="['flex-shrink-0 w-36 sm:w-40 md:w-48 lg:w-56 rounded-xl shadow-md transition-all duration-200 flex flex-col items-center justify-center gap-2 sm:gap-3 p-4 sm:p-6 snap-start', store.isSelected(flor.id) ? 'bg-[#FFDCC8] ring-2 ring-[#7A4E2D]' : store.floresSeleccionadas.length >= 2 ? 'bg-[#FFEDE3] opacity-50 cursor-not-allowed' : 'bg-[#FFEDE3] hover:bg-[#FFE8DD] cursor-pointer']"
-          @click="store.floresSeleccionadas.length < 2 || store.isSelected(flor.id) ? store.toggleFlor(flor) : undefined"
-        >
-          <div v-if="store.isSelected(flor.id)" class="w-8 h-8 rounded-full bg-[#7A4E2D] text-white flex items-center justify-center text-sm font-bold">✓</div>
-          <div v-else class="w-8 h-8 rounded-full border-2 border-[#7A4E2D]/30"></div>
-          <Icon :icon="flor.icono || 'mdi:flower-tulip-outline'" class="text-3xl sm:text-4xl" :style="flor.iconoColor ? { color: flor.iconoColor } : {}" />
-          <span class="text-[#7A4E2D] text-base sm:text-lg font-radley text-center">{{ flor.descripcionFlor }}</span>
-          <span class="text-[#7A4E2D] text-xs sm:text-sm font-lora">
-            {{ flor.precios?.length ? `Desde $${Math.min(...flor.precios.map(p => Number(p.precio))).toFixed(2)} c/u` : `$${Number(flor.precioUnidad || 0).toFixed(2)} c/u` }}
-          </span>
+    <template v-else>
+      <section class="mb-8">
+        <h3 class="text-[#7A4E2D] font-radley text-lg mb-3">1. Elige tus flores (máximo 2)</h3>
+        <div class="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
+          <button
+            v-for="flor in tiposFlor"
+            :key="flor.id"
+            type="button"
+            :disabled="!store.isSelected(flor.id) && store.floresSeleccionadas.length >= 2"
+            class="flex-shrink-0 w-36 sm:w-44 rounded-xl shadow-md transition-all duration-200 flex flex-col items-center justify-center gap-2 p-4 text-left disabled:cursor-not-allowed"
+            :class="store.isSelected(flor.id) ? 'bg-[#FFDCC8] ring-2 ring-[#7A4E2D]' : 'bg-[#FFEDE3] hover:bg-[#FFE8DD] disabled:opacity-50'"
+            @click="store.toggleFlor(flor)"
+          >
+            <span
+              class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold"
+              :class="store.isSelected(flor.id) ? 'bg-[#7A4E2D] text-white' : 'border-2 border-[#7A4E2D]/30'"
+            >{{ store.isSelected(flor.id) ? '✓' : '' }}</span>
+            <Icon :icon="flor.icono || 'mdi:flower-tulip-outline'" class="text-3xl" :style="flor.iconoColor ? { color: flor.iconoColor } : {}" />
+            <span class="text-[#7A4E2D] text-base font-radley text-center">{{ flor.descripcionFlor }}</span>
+            <span class="text-[#7A4E2D] text-[11px] font-lora text-center">{{ resumenTiers(flor) }}</span>
+          </button>
         </div>
-      </div>
+        <p v-if="store.floresSeleccionadas.length === 0" class="text-red-500 text-sm mt-2 font-radley italic">Selecciona al menos una flor para continuar</p>
+        <p v-else-if="store.floresSeleccionadas.length === 2" class="text-amber-600 text-sm mt-2 font-radley italic">Has alcanzado el máximo de 2 tipos de flor</p>
+      </section>
 
-      <button
-        class="arrow-btn absolute -right-2 sm:-right-8 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/90 shadow-md flex items-center justify-center text-[#7A4E2D] opacity-0 group-hover:opacity-100 transition-all duration-300 hover:bg-white active:scale-90"
-        @click="scrollSection(1)"
-        aria-label="Siguiente"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
-      </button>
-    </div>
+      <section v-if="store.floresSeleccionadas.length > 0" class="mb-8">
+        <h3 class="text-[#7A4E2D] font-radley text-lg mb-3">2. Elige color y cantidad</h3>
+        <div class="space-y-4">
+          <div
+            v-for="(item, idx) in store.floresSeleccionadas"
+            :key="item.tipoFlor.id"
+            class="bg-white rounded-xl shadow-sm border border-[#FFEDE3] p-4 flex flex-col sm:flex-row sm:items-end gap-4"
+          >
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+              <Icon :icon="item.tipoFlor.icono || 'mdi:flower-tulip-outline'" class="text-3xl shrink-0" :style="item.tipoFlor.iconoColor ? { color: item.tipoFlor.iconoColor } : {}" />
+              <span class="text-[#7A4E2D] font-radley truncate">{{ item.tipoFlor.descripcionFlor }}</span>
+            </div>
 
-    <div class="flex items-center gap-4 justify-center">
-      <button
-        @click="irSiguiente"
-        :disabled="store.floresSeleccionadas.length === 0"
-        class="px-10 py-3 rounded-full font-serif transition text-lg"
-        :class="store.floresSeleccionadas.length > 0 ? 'bg-[#FFEDE3] text-[#7A4E2D] hover:bg-[#FFDCC8]' : 'bg-gray-200 text-gray-400 cursor-not-allowed'"
-      >
-        Siguiente →
-      </button>
-    </div>
-    <p v-if="store.floresSeleccionadas.length === 0" class="text-red-500 text-sm mt-2 text-center font-radley italic">Máximo 2 tipos de flor. Selecciona al menos uno para continuar</p>
-    <p v-if="store.floresSeleccionadas.length === 2" class="text-amber-600 text-sm mt-2 text-center font-radley italic">Has alcanzado el máximo de 2 tipos de flor</p>
+            <div class="w-full sm:w-44">
+              <label class="block text-xs text-[#7A4E2D] font-medium mb-1">Color</label>
+              <select
+                class="w-full border-2 border-[#FFEDE3] rounded-lg px-3 py-2 text-sm text-[#7A4E2D] bg-white focus:outline-none focus:border-[#7A4E2D]"
+                :value="item.colorFlor?.id ?? ''"
+                @change="onColorChange(idx, ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="" disabled>Selecciona un color</option>
+                <option v-for="color in colores" :key="color.id" :value="color.id">{{ color.descripcionColor }}</option>
+              </select>
+            </div>
+
+            <div class="w-full sm:w-60">
+              <label class="block text-xs text-[#7A4E2D] font-medium mb-1">Cantidad y precio</label>
+              <select
+                class="w-full border-2 border-[#FFEDE3] rounded-lg px-3 py-2 text-sm text-[#7A4E2D] bg-white focus:outline-none focus:border-[#7A4E2D]"
+                :value="item.cantidad"
+                @change="store.setCantidad(idx, Number(($event.target as HTMLSelectElement).value))"
+              >
+                <option v-for="tier in store.tiersDisponibles(item.tipoFlor)" :key="tier.cantidad" :value="tier.cantidad">
+                  {{ tier.cantidad }} {{ item.tipoFlor.descripcionFlor }} — ${{ formatoPrecio(tier.precio) }}
+                </option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              class="text-[#A52A2A] hover:text-[#7C1D1B] text-lg p-2 self-start sm:self-auto"
+              title="Quitar flor"
+              @click="store.toggleFlor(item.tipoFlor)"
+            >
+              <Icon icon="mdi:close" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="mb-8">
+        <h3 class="text-[#7A4E2D] font-radley text-lg mb-3">3. Adiciones opcionales</h3>
+        <p v-if="adiciones.length === 0" class="text-sm text-[#7A4E2D]/60">No hay adiciones disponibles por ahora.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div
+            v-for="item in adiciones"
+            :key="item.id"
+            class="bg-white rounded-xl shadow-sm border border-[#FFEDE3] p-4 flex flex-col gap-3"
+            :class="item.disponibleEfectivo === false ? 'opacity-60' : ''"
+          >
+            <div class="flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[#7A4E2D] font-radley">{{ item.nombre }}</p>
+                <span class="text-[#7A4E2D] font-lora text-sm shrink-0">${{ formatoPrecio(store.precioAdicion(item)) }}</span>
+              </div>
+              <p class="text-xs text-gray-500">{{ item.descripcion || '' }}</p>
+              <p v-if="item.stockVendible != null" class="text-[11px] text-[#7A4E2D]/60 mt-1">
+                Disponible: {{ item.stockVendible }} {{ etiquetaUnidad(item.unidadMedida).toLowerCase() }}
+              </p>
+              <p v-if="item.disponibleEfectivo === false" class="text-[11px] text-red-500 mt-1">No disponible</p>
+            </div>
+            <div class="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                class="w-8 h-8 rounded-full bg-[#FFEDE3] text-[#7A4E2D] hover:bg-[#FFDCC8] disabled:opacity-40"
+                :disabled="cantidadAdicion(item.id) <= 0"
+                @click="store.cambiarCantidadAdicion(item.id, -1)"
+              >−</button>
+              <span class="text-[#7A4E2D] font-lora w-6 text-center">{{ cantidadAdicion(item.id) }}</span>
+              <button
+                type="button"
+                class="w-8 h-8 rounded-full bg-[#FFEDE3] text-[#7A4E2D] hover:bg-[#FFDCC8] disabled:opacity-40"
+                :disabled="item.disponibleEfectivo === false || cantidadAdicion(item.id) >= maxAdicion(item)"
+                @click="store.agregarAdicion(item, 1)"
+              >+</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-2xl shadow-lg p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <p class="text-sm text-gray-500">Total de tu ramo personalizado</p>
+          <p class="text-2xl text-[#7A4E2D] font-lora">${{ formatoPrecio(total) }}</p>
+        </div>
+        <button
+          type="button"
+          :disabled="!puedeContinuar"
+          class="px-8 py-3 rounded-full font-serif transition text-lg"
+          :class="puedeContinuar ? 'bg-[#7A4E2D] text-white hover:bg-[#5E3A1F]' : 'bg-gray-200 text-gray-400 cursor-not-allowed'"
+          @click="continuar"
+        >
+          Continuar al resumen de pago →
+        </button>
+      </section>
+      <p v-if="!puedeContinuar" class="text-red-500 text-sm mt-2 text-center font-radley italic">
+        Selecciona al menos una flor, su color y cantidad.
+      </p>
+    </template>
+  </div>
 </template>
 
 <script setup lang="ts">
 definePageMeta({ layout: 'flor' })
+import { ref, computed, onMounted } from 'vue'
 import { useRamoPersonalizadoStore } from '~/stores/ramoPersonalizado'
 import { floresApi } from '~/services/api-client'
+import { etiquetaUnidad } from '~/models/inventario.model'
+import { formatoPrecio } from '~/utils/formatters'
 
 const store = useRamoPersonalizadoStore()
 const router = useRouter()
 
-const tiposFlor = ref([])
+const tiposFlor = ref<any[]>([])
+const colores = ref<any[]>([])
+const adiciones = ref<any[]>([])
 const loading = ref(true)
 
 onMounted(async () => {
   try {
-    tiposFlor.value = await floresApi.getTipos()
+    const [tipos, cols, adis] = await Promise.all([
+      floresApi.getTipos(),
+      floresApi.getColores(),
+      floresApi.getAdiciones(),
+    ])
+    tiposFlor.value = tipos ?? []
+    colores.value = cols ?? []
+    adiciones.value = adis ?? []
   } catch (e) {
-    console.error('Error al cargar tipos de flor:', e)
+    console.error('Error al cargar opciones de personalizado:', e)
   } finally {
     loading.value = false
   }
 })
 
-const scrollContainer = ref<HTMLElement | null>(null)
-const scrollLeft = ref(0)
-
-function scrollSection(direction: number) {
-  const el = scrollContainer.value
-  if (!el) return
-  const card = el.querySelector('.snap-start') as HTMLElement | null
-  const cardWidth = card ? card.offsetWidth + 16 : 240
-  el.scrollBy({ left: direction * cardWidth, behavior: 'smooth' })
+function resumenTiers(flor: any): string {
+  const tiers = store.tiersDisponibles(flor)
+  if (tiers.length === 0) return 'Sin precios configurados'
+  return tiers.map(t => `${t.cantidad} × $${formatoPrecio(t.precio)}`).join(' · ')
 }
 
-function onScroll() {
-  const el = scrollContainer.value
-  if (el) {
-    scrollLeft.value = el.scrollLeft
-  }
+function onColorChange(idx: number, value: string) {
+  const color = colores.value.find(c => String(c.id) === String(value)) ?? null
+  store.setColor(idx, color)
 }
 
-function irSiguiente() {
-  if (store.floresSeleccionadas.length > 0) {
-    router.push('/flor/seleccion-apartados')
-  }
+function cantidadAdicion(id: number): number {
+  return store.adiciones.find(a => a.id === id)?.cantidad ?? 0
+}
+
+function maxAdicion(item: any): number {
+  if (item?.stockVendible == null) return 99
+  return Math.max(0, Math.floor(Number(item.stockVendible)))
+}
+
+const puedeContinuar = computed(() => {
+  if (store.floresSeleccionadas.length === 0) return false
+  return store.floresSeleccionadas.every(f => {
+    if (!f.colorFlor) return false
+    return store.precioFlor(f.tipoFlor, f.cantidad) > 0
+  })
+})
+
+const total = computed(() => store.calcularTotal())
+
+function continuar() {
+  if (!puedeContinuar.value) return
+  router.push('/flor/resumen-pedido')
 }
 </script>
 
@@ -112,14 +220,5 @@ function irSiguiente() {
 }
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
-}
-.snap-x {
-  scroll-snap-type: x mandatory;
-}
-.snap-start {
-  scroll-snap-align: start;
-}
-.arrow-btn {
-  -webkit-tap-highlight-color: transparent;
 }
 </style>

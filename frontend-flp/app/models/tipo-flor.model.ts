@@ -7,8 +7,8 @@ export type TipoFlorPrecio = {
 export type TipoFlor = {
   id: number
   descripcionFlor: string
-  precioUnidad: number
-  porcentajePorMayor: number
+  precioUnidad?: number
+  porcentajePorMayor?: number
   icono?: string | null
   iconoColor?: string | null
   precios?: TipoFlorPrecio[]

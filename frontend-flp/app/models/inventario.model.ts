@@ -20,6 +20,13 @@ export type EstadoInventario =
   | 'ENTREGADO'
   | 'CANCELADO'
 
+export type TipoInsumo = 'INSUMO' | 'ADICION'
+
+export const TIPOS_INSUMO: Array<{ value: TipoInsumo; label: string }> = [
+  { value: 'INSUMO', label: 'Insumo (para elaborar ramos)' },
+  { value: 'ADICION', label: 'Adición (se vende por separado)' },
+]
+
 export const UNIDADES_MEDIDA: Array<{ value: UnidadMedida; label: string; decimales: boolean }> = [
   { value: 'UNIDAD', label: 'Unidad', decimales: false },
   { value: 'PAR', label: 'Par', decimales: false },
@@ -50,6 +57,7 @@ export type Inventario = {
   precioVenta?: number | null
   stock: number | null
   unidadMedida?: UnidadMedida
+  tipo?: TipoInsumo
   stockReservado?: number
   stockVendible?: number | null
   disponibleEfectivo?: boolean

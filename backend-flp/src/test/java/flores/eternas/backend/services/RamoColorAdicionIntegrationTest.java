@@ -35,6 +35,7 @@ import flores.eternas.backend.model.Inventario;
 import flores.eternas.backend.model.Pedido;
 import flores.eternas.backend.model.ReservaInsumo;
 import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import flores.eternas.backend.model.enums.UnidadMedida;
 import flores.eternas.backend.repository.CategoriaRamoRepository;
 import flores.eternas.backend.repository.ColorFlorRepository;
@@ -90,19 +91,10 @@ class RamoColorAdicionIntegrationTest {
     private ReservaInsumoRepository reservaInsumoRepository;
 
     private String sufijo;
-    private final List<Long> adicionesConReceta = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         sufijo = "-" + System.nanoTime();
-    }
-
-    @AfterEach
-    void tearDown() {
-        for (Long adicionId : adicionesConReceta) {
-            consumoEstandarService.reemplazar("ADICION", adicionId, List.of());
-        }
-        adicionesConReceta.clear();
     }
 
     private CategoriaRamo crearCategoria() {
@@ -125,6 +117,7 @@ class RamoColorAdicionIntegrationTest {
         insumo.setStock(stock != null ? new BigDecimal(stock) : null);
         insumo.setPrecioCosto(new BigDecimal(precioCosto));
         insumo.setPrecioVenta(precioVenta != null ? new BigDecimal(precioVenta) : null);
+        insumo.setTipo(TipoInsumo.ADICION);
         insumo.setEstado(Estado.DISPONIBLE);
         return inventarioRepository.save(insumo);
     }
@@ -298,33 +291,25 @@ class RamoColorAdicionIntegrationTest {
     }
 
     @Test
-    void testAdicionConRecetaReservaYConsumeInsumosDeLaReceta() {
+    void testAdicionDescuentaSuPropioStockUnoAUno() {
         CategoriaRamo categoria = crearCategoria();
-        Inventario cinta = crearInsumo("Cinta", UnidadMedida.GRAMO, "5", "100", "200");
-        Inventario adicionReceta = crearInsumo("Moño Con Receta", UnidadMedida.UNIDAD, "10", "1000", "3000");
-        consumoEstandarService.reemplazar("ADICION", adicionReceta.getId(), List.of(
-                new ConsumoEstandarDTO.ReglaRequest(cinta.getId(), new BigDecimal("0.5"), null)));
-        adicionesConReceta.add(adicionReceta.getId());
+        Inventario adicion = crearInsumo("Moño", UnidadMedida.UNIDAD, "10", "1000", "3000");
 
-        RamoResponseDTO ramo = ramoService.crear(ramoDto(categoria, "Ramo Con Receta", "50000",
-                List.of(), List.of(adicionReceta.getId())));
+        RamoResponseDTO ramo = ramoService.crear(ramoDto(categoria, "Ramo Con Adicion", "50000",
+                List.of(), List.of(adicion.getId())));
 
         Pedido pedido = pedidoService.crearPedidoPendiente(pedidoRequest(ramo.getId(), 2, null,
-                List.of(adicionReq(adicionReceta.getId(), 1))));
+                List.of(adicionReq(adicion.getId(), 1))));
         assertEquals(0, new BigDecimal("106000").compareTo(pedido.getTotalPedido()));
 
-        ReservaInsumo reservaCinta = reservaInsumoRepository
-                .findByPedidoIdAndInventarioId(pedido.getId(), cinta.getId())
-                .orElseThrow(() -> new AssertionError("Se esperaba reserva del insumo de la receta"));
-        assertEquals(0, new BigDecimal("1").compareTo(reservaCinta.getCantidad()));
-        assertTrue(reservaInsumoRepository
-                .findByPedidoIdAndInventarioId(pedido.getId(), adicionReceta.getId()).isEmpty());
+        ReservaInsumo reservaAdicion = reservaInsumoRepository
+                .findByPedidoIdAndInventarioId(pedido.getId(), adicion.getId())
+                .orElseThrow(() -> new AssertionError("Se esperaba reserva de la adicion"));
+        assertEquals(0, new BigDecimal("2").compareTo(reservaAdicion.getCantidad()));
 
         reservaInsumoService.consumirReservasPedido(pedido.getId());
-        Inventario cintaDespues = inventarioRepository.findById(cinta.getId()).orElseThrow();
-        Inventario adicionDespues = inventarioRepository.findById(adicionReceta.getId()).orElseThrow();
-        assertEquals(0, new BigDecimal("4").compareTo(cintaDespues.getStock()));
-        assertEquals(0, new BigDecimal("10").compareTo(adicionDespues.getStock()));
+        Inventario adicionDespues = inventarioRepository.findById(adicion.getId()).orElseThrow();
+        assertEquals(0, new BigDecimal("8").compareTo(adicionDespues.getStock()));
     }
 
     @Test

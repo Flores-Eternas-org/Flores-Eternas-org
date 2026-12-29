@@ -13,8 +13,8 @@
     <template v-else>
       <div v-for="seccion in secciones" :key="seccion.nombre" class="mb-20 md:mb-28">
         <div class="flex items-center justify-between mb-5">
-          <h2 class="font-serif text-xl md:text-2xl text-text-primary">
-            {{ seccion.nombre }}
+          <h2 class="font-serif text-xl md:text-2xl text-text-primary" :style="seccion.color ? { color: seccion.color } : {}">
+            {{ nombreSeccion(seccion) }}
           </h2>
         </div>
 
@@ -64,7 +64,6 @@
       </p>
     </template>
   </section>
-  <ProductDetailModal :producto-id="selectedProductId" @close="selectedProductId = null" />
 </template>
 
 <script setup lang="ts">
@@ -72,7 +71,6 @@ import { ref, reactive, onMounted } from 'vue'
 import type { CategoriaSeccion } from '../../models/catalogo.model'
 import { catalogoService } from '../../services/catalogo.service'
 import ProductCard from './ProductCard.vue'
-import ProductDetailModal from './ProductDetailModal.vue'
 
 const secciones = ref<CategoriaSeccion[]>([])
 const mensaje = ref('')
@@ -99,14 +97,20 @@ function onScroll(nombre: string) {
   }
 }
 
-const selectedProductId = ref<number | null>(null)
-
 function abrirDetalle(id: number) {
-  selectedProductId.value = id
+  navigateTo(`/producto/${id}`)
 }
 
 function onAddToCart(producto: { id: number }) {
   abrirDetalle(producto.id)
+}
+
+function nombreSeccion(seccion: CategoriaSeccion): string {
+  const nombre = seccion.nombre?.toLowerCase() ?? ''
+  if (seccion.badge === 'entrega-inmediata' || nombre.includes('predefinidos')) {
+    return 'Entrega inmediata'
+  }
+  return seccion.nombre
 }
 
 onMounted(async () => {

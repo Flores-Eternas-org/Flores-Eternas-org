@@ -13,6 +13,7 @@ import flores.eternas.backend.repository.TipoFlorRepository;
 
 import jakarta.persistence.EntityNotFoundException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -53,7 +54,7 @@ public class TipoFlorService {
     public TipoFlorDTO crear(TipoFlorDTO dto) {
         TipoFlor entity = new TipoFlor();
         entity.setDescripcionFlor(dto.getDescripcionFlor());
-        entity.setPrecioUnidad(dto.getPrecioUnidad());
+        entity.setPrecioUnidad(normalizarPrecio(dto.getPrecioUnidad()));
         entity.setPorcentajePorMayor(dto.getPorcentajePorMayor());
         entity.setIcono(dto.getIcono());
         entity.setIconoColor(dto.getIconoColor());
@@ -69,7 +70,7 @@ public class TipoFlorService {
         TipoFlor entity = repository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Tipo de flor no encontrada con id: " + id));
         entity.setDescripcionFlor(dto.getDescripcionFlor());
-        entity.setPrecioUnidad(dto.getPrecioUnidad());
+        entity.setPrecioUnidad(normalizarPrecio(dto.getPrecioUnidad()));
         entity.setPorcentajePorMayor(dto.getPorcentajePorMayor());
         entity.setIcono(dto.getIcono());
         entity.setIconoColor(dto.getIconoColor());
@@ -92,15 +93,23 @@ public class TipoFlorService {
     }
 
     /**
-     * Resuelve el precio unitario de una flor segun la cantidad solicitada.
-     * Si la flor tiene tabla de precios, exige una cantidad registrada; si no, usa precioUnidad.
+     * Resuelve el precio total fijo configurado para una cantidad de flor.
+     * Si la flor tiene tramos de precio, exige una cantidad registrada y devuelve su precio total.
+     * Sin tramos (compatibilidad legacy) solo permite cantidad 1 usando precioUnidad.
      * @author santiago
      */
     @Transactional(readOnly = true)
-    public BigDecimal resolverPrecioUnitario(TipoFlor tipoFlor, int cantidad) {
+    public BigDecimal resolverPrecioTotal(TipoFlor tipoFlor, int cantidad) {
+        if (cantidad <= 0) {
+            throw new ValidacionException("La cantidad de flores debe ser mayor a cero");
+        }
         List<TipoFlorPrecio> precios = precioRepository.findByTipoFlorIdOrderByCantidadAsc(tipoFlor.getId());
         if (precios.isEmpty()) {
-            return tipoFlor.getPrecioUnidad();
+            if (cantidad != 1) {
+                throw new ValidacionException(
+                        "La flor " + tipoFlor.getDescripcionFlor() + " no tiene precios configurados para la cantidad " + cantidad);
+            }
+            return tipoFlor.getPrecioUnidad() != null ? tipoFlor.getPrecioUnidad() : BigDecimal.ZERO;
         }
         return precios.stream()
                 .filter(p -> p.getCantidad() != null && p.getCantidad() == cantidad)
@@ -147,12 +156,20 @@ public class TipoFlorService {
             if (!cantidadesVistas.add(precioDto.getCantidad())) {
                 throw new ValidacionException("No se puede repetir la cantidad " + precioDto.getCantidad());
             }
+            BigDecimal precioRedondeado = normalizarPrecio(precioDto.getPrecio());
+            if (precioRedondeado.signum() <= 0) {
+                throw new ValidacionException("Cada precio por cantidad debe ser mayor a cero");
+            }
             TipoFlorPrecio precio = new TipoFlorPrecio();
             precio.setTipoFlor(flor);
             precio.setCantidad(precioDto.getCantidad());
-            precio.setPrecio(precioDto.getPrecio());
+            precio.setPrecio(precioRedondeado);
             nuevas.add(precio);
         }
         precioRepository.saveAll(nuevas);
+    }
+
+    private BigDecimal normalizarPrecio(BigDecimal precio) {
+        return precio != null ? precio.setScale(0, RoundingMode.HALF_UP) : null;
     }
 }

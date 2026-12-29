@@ -25,12 +25,9 @@ public class EmailService {
     }
 
     public void enviarEmail(String destino, String asunto, String cuerpoHtml) {
-        if (from == null || from.isBlank()) {
-            log.warn("MAIL_FROM no configurado. No se envió el email a {}", destino);
-            return;
-        }
-        if (mailSender == null) {
-            log.warn("JavaMailSender no disponible. No se envió el email a {}", destino);
+        if (from == null || from.isBlank() || mailSender == null) {
+            log.info("Correo no enviado (SMTP no configurado). Modo consola:\nPara: {}\nAsunto: {}\nCuerpo:\n{}",
+                    destino, asunto, cuerpoHtml);
             return;
         }
         try {

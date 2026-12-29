@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { inventarioService } from '~/services/inventario.service'
-import type { Inventario, UnidadMedida } from '~/models/inventario.model'
+import type { Inventario, TipoInsumo, UnidadMedida } from '~/models/inventario.model'
 import { permiteDecimales } from '~/models/inventario.model'
 
 export const useInventarioStore = defineStore('inventario', () => {
@@ -12,6 +12,7 @@ export const useInventarioStore = defineStore('inventario', () => {
   const precioVenta = ref<number | null>(null)
   const stock = ref<number | null>(null)
   const unidadMedida = ref<UnidadMedida>('UNIDAD')
+  const tipo = ref<TipoInsumo>('INSUMO')
 
   const editandoId = ref<number | null>(null)
   const esEdicion = computed(() => editandoId.value !== null)
@@ -23,7 +24,6 @@ export const useInventarioStore = defineStore('inventario', () => {
   async function cargarInventario() {
     loading.value = true
     error.value = null
-
     try {
       productos.value = await inventarioService.listar()
     } catch (e) {
@@ -34,24 +34,17 @@ export const useInventarioStore = defineStore('inventario', () => {
   }
 
   function resetForm() {
-
     editandoId.value = null
-
     nombre.value = ''
-
     descripcion.value = ''
-
     precioCosto.value = null
-
     precioVenta.value = null
-
     stock.value = null
-
     unidadMedida.value = 'UNIDAD'
+    tipo.value = 'INSUMO'
   }
 
   async function guardarProducto() {
-
     error.value = null
 
     if (!nombre.value.trim()) {
@@ -64,7 +57,7 @@ export const useInventarioStore = defineStore('inventario', () => {
       return
     }
 
-    if (precioVenta.value !== null && precioVenta.value < 0) {
+    if (tipo.value === 'ADICION' && precioVenta.value !== null && precioVenta.value < 0) {
       error.value = 'El precio de venta no puede ser negativo'
       return
     }
@@ -95,18 +88,16 @@ export const useInventarioStore = defineStore('inventario', () => {
     const payload: Partial<Inventario> = {
       nombre: nombre.value,
       descripcion: descripcion.value,
-      precioCosto: precioCosto.value,
-      precioVenta: precioVenta.value,
+      precioCosto: Math.round(Number(precioCosto.value)),
+      precioVenta: tipo.value === 'ADICION' && precioVenta.value !== null ? Math.round(Number(precioVenta.value)) : null,
       stock: stock.value,
       unidadMedida: unidadMedida.value,
+      tipo: tipo.value,
     }
 
     try {
       if (editandoId.value) {
-        await inventarioService.actualizar(
-          editandoId.value,
-          payload
-        )
+        await inventarioService.actualizar(editandoId.value, payload)
       } else {
         await inventarioService.crear(payload)
       }
@@ -116,60 +107,35 @@ export const useInventarioStore = defineStore('inventario', () => {
     }
 
     await cargarInventario()
-
     resetForm()
   }
 
   function editarProducto(producto: Inventario) {
-
     editandoId.value = producto.id
-
     nombre.value = producto.nombre
-
     descripcion.value = producto.descripcion
-
     precioCosto.value = producto.precioCosto
-
     precioVenta.value = producto.precioVenta ?? null
-
     stock.value = producto.stock
-
     unidadMedida.value = producto.unidadMedida ?? 'UNIDAD'
+    tipo.value = producto.tipo ?? 'INSUMO'
   }
 
   async function eliminarProducto(id: number) {
-
     error.value = null
-
     try {
       await inventarioService.eliminar(id)
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Error al eliminar el producto'
       return
     }
-
     await cargarInventario()
   }
 
   return {
-    productos,
-    loading,
-    error,
-
-    nombre,
-    descripcion,
-    precioCosto,
-    precioVenta,
-    stock,
-    unidadMedida,
-
-    editandoId,
-    esEdicion,
-
-    cargarInventario,
-    guardarProducto,
-    editarProducto,
-    eliminarProducto,
-    resetForm
+    productos, loading, error,
+    nombre, descripcion, precioCosto, precioVenta, stock, unidadMedida, tipo,
+    editandoId, esEdicion,
+    cargarInventario, guardarProducto, editarProducto, eliminarProducto, resetForm
   }
 })

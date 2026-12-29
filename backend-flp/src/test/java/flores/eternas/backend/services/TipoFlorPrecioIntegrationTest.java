@@ -106,7 +106,7 @@ class TipoFlorPrecioIntegrationTest {
 
         Pedido pedido = pedidoService.crearPedidoPersonalizadoPendiente(requestPersonalizado(List.of(
                 new CrearPedidoRequest.ItemFlorRequest(flor.getId(), null, 10))));
-        assertEquals(0, new BigDecimal("45000").compareTo(pedido.getTotalPedido()));
+        assertEquals(0, new BigDecimal("4500").compareTo(pedido.getTotalPedido()));
 
         ValidacionException ex = assertThrows(ValidacionException.class,
                 () -> pedidoService.crearPedidoPersonalizadoPendiente(requestPersonalizado(List.of(
@@ -116,22 +116,26 @@ class TipoFlorPrecioIntegrationTest {
     }
 
     @Test
-    void testFlorSinPreciosUsaPrecioUnidadYMaximoDosTiposDeFlor() {
+    void testFlorSinPreciosSoloPermiteCantidadUnoYMaximoDosTiposDeFlor() {
         TipoFlorDTO flor = tipoFlorService.crear(florDto("Girasol", "4000", null));
 
         Pedido pedido = pedidoService.crearPedidoPersonalizadoPendiente(requestPersonalizado(List.of(
-                new CrearPedidoRequest.ItemFlorRequest(flor.getId(), null, 3))));
-        assertEquals(0, new BigDecimal("12000").compareTo(pedido.getTotalPedido()));
+                new CrearPedidoRequest.ItemFlorRequest(flor.getId(), null, 1))));
+        assertEquals(0, new BigDecimal("4000").compareTo(pedido.getTotalPedido()));
 
-        TipoFlorDTO flor2 = tipoFlorService.crear(florDto("Tulipan", "4000", null));
-        TipoFlorDTO flor3 = tipoFlorService.crear(florDto("Lirio", "4000", null));
+        assertThrows(ValidacionException.class,
+                () -> pedidoService.crearPedidoPersonalizadoPendiente(requestPersonalizado(List.of(
+                        new CrearPedidoRequest.ItemFlorRequest(flor.getId(), null, 3)))));
+
+        TipoFlorDTO flor2 = tipoFlorService.crear(florDto("Tulipan", "4000", List.of(precio(1, "4000"))));
+        TipoFlorDTO flor3 = tipoFlorService.crear(florDto("Lirio", "4000", List.of(precio(1, "4000"))));
 
         ValidacionException ex = assertThrows(ValidacionException.class,
                 () -> pedidoService.crearPedidoPersonalizadoPendiente(requestPersonalizado(List.of(
                         new CrearPedidoRequest.ItemFlorRequest(flor.getId(), null, 1),
                         new CrearPedidoRequest.ItemFlorRequest(flor2.getId(), null, 1),
                         new CrearPedidoRequest.ItemFlorRequest(flor3.getId(), null, 1)))));
-        assertTrue(ex.getMessage().contains("máximo 2 tipos de flor"));
+        assertTrue(ex.getMessage().contains("2 tipos de flor"));
     }
 
     @Test
@@ -152,8 +156,8 @@ class TipoFlorPrecioIntegrationTest {
         assertTrue(tipoFlorPrecioRepository.findByTipoFlorIdOrderByCantidadAsc(flor.getId()).isEmpty());
 
         Pedido pedido = pedidoService.crearPedidoPersonalizadoPendiente(requestPersonalizado(List.of(
-                new CrearPedidoRequest.ItemFlorRequest(flor.getId(), null, 3))));
-        assertEquals(0, new BigDecimal("15000").compareTo(pedido.getTotalPedido()));
+                new CrearPedidoRequest.ItemFlorRequest(flor.getId(), null, 1))));
+        assertEquals(0, new BigDecimal("5000").compareTo(pedido.getTotalPedido()));
     }
 
     @Test

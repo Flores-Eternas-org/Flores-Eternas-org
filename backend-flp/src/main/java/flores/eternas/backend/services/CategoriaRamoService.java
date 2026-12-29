@@ -42,6 +42,7 @@ public class CategoriaRamoService {
     public CategoriaRamoDTO crear(CategoriaRamoDTO dto) {
         CategoriaRamo entity = new CategoriaRamo();
         entity.setDescripcionCategoriaRamo(dto.getDescripcionCategoriaRamo());
+        entity.setColor(dto.getColor());
         CategoriaRamo guardado = repository.save(entity);
         return toDTO(guardado);
     }
@@ -51,6 +52,7 @@ public class CategoriaRamoService {
         CategoriaRamo entity = repository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Categoría no encontrada con id: " + id));
         entity.setDescripcionCategoriaRamo(dto.getDescripcionCategoriaRamo());
+        entity.setColor(dto.getColor());
         CategoriaRamo guardado = repository.save(entity);
         return toDTO(guardado);
     }
@@ -64,6 +66,7 @@ public class CategoriaRamoService {
     }
 
     private CategoriaRamoDTO toDTO(CategoriaRamo entity) {
-        return new CategoriaRamoDTO(entity.getId(), entity.getDescripcionCategoriaRamo());
+        return new CategoriaRamoDTO(entity.getId(), entity.getDescripcionCategoriaRamo(), entity.getColor());
     }
 }
+

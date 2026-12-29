@@ -14,6 +14,7 @@ export type CategoriaSeccion = {
   nombre: string
   ramos: RamoResumen[]
   badge: string | null
+  color?: string | null
 }
 
 export type CatalogoResponse = {

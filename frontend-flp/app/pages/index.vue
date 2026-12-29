@@ -1,17 +1,12 @@
 <template>
-  <div class="min-h-screen bg-bg-page">
-    <TheHeader />
+  <div class="bg-bg-page">
+    <HeroPrincipal />
 
-    <div class="flex">
-      <div class="flex-1 min-w-0">
-        <CatalogoPublico />
-      </div>
-      <div class="hidden lg:block w-96 flex-shrink-0 sticky top-0 self-start">
-        <CarritoLateral soloSidebar />
-      </div>
+    <div id="catalogo">
+      <CatalogoPublico />
     </div>
 
-    <section id="conocenos" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-20 scroll-mt-4">
+    <section id="conocenos" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-20">
       <div class="bg-white rounded-2xl p-8 md:p-12 shadow-sm">
         <div class="flex flex-col md:flex-row items-center gap-8 md:gap-12">
           <div class="flex-1 text-center md:text-left">
@@ -39,15 +34,12 @@
         </div>
       </div>
     </section>
-
-    <footer class="border-t border-border-soft py-8 text-center text-sm text-text-primary/50">
-      <p>&copy; {{ new Date().getFullYear() }} Flores Eternas LP &mdash; Palmira, Valle del Cauca</p>
-    </footer>
   </div>
 </template>
 
 <script setup lang="ts">
-import TheHeader from '~/components/catalogo/TheHeader.vue'
+import HeroPrincipal from '~/components/catalogo/HeroPrincipal.vue'
 import CatalogoPublico from '~/components/catalogo/CatalogoPublico.vue'
-import CarritoLateral from '~/components/catalogo/CarritoLateral.vue'
+
+definePageMeta({ layout: 'catalogo' })
 </script>

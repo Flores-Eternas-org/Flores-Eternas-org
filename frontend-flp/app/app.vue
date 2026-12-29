@@ -1,7 +1,7 @@
 <template>
   <NuxtLayout>
     <NuxtPage />
-    <CarritoLateral v-if="cartStore.abierto" />
+    <CarritoLateral solo-overlay />
   </NuxtLayout>
 </template>
 

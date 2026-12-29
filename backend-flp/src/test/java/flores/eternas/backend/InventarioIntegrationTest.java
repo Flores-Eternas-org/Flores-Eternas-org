@@ -13,6 +13,7 @@ import flores.eternas.backend.dto.InventarioDTO;
 import flores.eternas.backend.exception.ValidacionException;
 import flores.eternas.backend.model.Inventario;
 import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import flores.eternas.backend.model.enums.UnidadMedida;
 import flores.eternas.backend.repository.InventarioRepository;
 import flores.eternas.backend.services.InventarioService;
@@ -50,7 +51,8 @@ class InventarioIntegrationTest {
         assertEquals("Corona Test", creado.getNombre());
         assertEquals(0, new BigDecimal("20").compareTo(creado.getStock()));
         assertEquals(UnidadMedida.UNIDAD, creado.getUnidadMedida());
-        assertEquals("15000", creado.getPrecioVenta().toPlainString());
+        assertEquals(TipoInsumo.INSUMO, creado.getTipo());
+        assertNull(creado.getPrecioVenta());
         assertEquals(0, BigDecimal.ZERO.compareTo(creado.getStockReservado()));
         assertEquals(0, new BigDecimal("20").compareTo(creado.getStockVendible()));
         assertTrue(creado.isDisponibleEfectivo());
@@ -64,6 +66,7 @@ class InventarioIntegrationTest {
     void testCrearInventarioConUnidadMetricaYStockDecimal() {
         InventarioDTO dto = dto("Cinta saten", "12.5", "2000");
         dto.setUnidadMedida(UnidadMedida.METRO);
+        dto.setTipo(TipoInsumo.ADICION);
         dto.setPrecioVenta(new BigDecimal("3500"));
 
         InventarioDTO creado = inventarioService.crear(dto);
@@ -115,6 +118,7 @@ class InventarioIntegrationTest {
     @Test
     void testCrearRechazaPrecioVentaNegativo() {
         InventarioDTO dto = dto("Precio negativo", "5", "1000");
+        dto.setTipo(TipoInsumo.ADICION);
         dto.setPrecioVenta(new BigDecimal("-10"));
 
         assertThrows(ValidacionException.class, () -> inventarioService.crear(dto));
@@ -148,6 +152,7 @@ class InventarioIntegrationTest {
         actualizado.setNombre("Producto Actualizado");
         actualizado.setDescripcion("Descripcion Actualizada");
         actualizado.setPrecioCosto(new BigDecimal("20000"));
+        actualizado.setTipo(TipoInsumo.ADICION);
         actualizado.setPrecioVenta(new BigDecimal("25000"));
         actualizado.setStock(new BigDecimal("10.5"));
         actualizado.setUnidadMedida(UnidadMedida.METRO);
@@ -162,13 +167,28 @@ class InventarioIntegrationTest {
     }
 
     @Test
-    void testActualizarSinPrecioVentaUsaPrecioCosto() {
-        InventarioDTO creado = inventarioService.crear(dto("Producto", "5", "10000"));
+    void testActualizarSinPrecioVentaUsaPrecioCostoParaAdicion() {
+        InventarioDTO inicial = dto("Producto", "5", "10000");
+        inicial.setTipo(TipoInsumo.ADICION);
+        InventarioDTO creado = inventarioService.crear(inicial);
         InventarioDTO actualizado = dto("Producto", "6", "12000");
+        actualizado.setTipo(TipoInsumo.ADICION);
 
         InventarioDTO resultado = inventarioService.actualizar(creado.getId(), actualizado);
 
         assertEquals("12000", resultado.getPrecioVenta().toPlainString());
+    }
+
+    @Test
+    void testInsumoNoGuardaPrecioVenta() {
+        InventarioDTO inicial = dto("Cinta azul", "5", "10000");
+        inicial.setTipo(TipoInsumo.INSUMO);
+        inicial.setPrecioVenta(new BigDecimal("15000"));
+
+        InventarioDTO creado = inventarioService.crear(inicial);
+
+        assertEquals(TipoInsumo.INSUMO, creado.getTipo());
+        assertNull(creado.getPrecioVenta());
     }
 
     @Test

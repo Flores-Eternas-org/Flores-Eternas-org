@@ -152,11 +152,11 @@ public class WompiService {
         BigDecimal total = pedido.getTotalPedido() != null ? pedido.getTotalPedido() : BigDecimal.ZERO;
         BigDecimal monto;
         if ("SEGUNDO_PAGO".equals(tipoPago)) {
-            monto = total.multiply(BigDecimal.valueOf(0.5)).setScale(2, RoundingMode.HALF_UP);
+            monto = total.multiply(BigDecimal.valueOf(0.5)).setScale(0, RoundingMode.HALF_UP);
         } else if (pagoCompleto) {
             monto = total;
         } else {
-            monto = total.multiply(BigDecimal.valueOf(0.5)).setScale(2, RoundingMode.HALF_UP);
+            monto = total.multiply(BigDecimal.valueOf(0.5)).setScale(0, RoundingMode.HALF_UP);
         }
         return monto.multiply(BigDecimal.valueOf(100)).longValue();
     }

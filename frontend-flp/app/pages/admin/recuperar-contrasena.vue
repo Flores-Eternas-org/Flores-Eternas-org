@@ -1,25 +1,27 @@
 <template>
-  <div class="min-h-screen" style="background-color: #FFFCF6;">
-    <header
-      class="relative bg-cover bg-center h-95"
-      style="background-image: url('/assets/images/FondoPruebaLogin.jpeg'); background-position: center 35%;"
-    >
-      <div class="bg-black/30 h-full">
+  <div class="min-h-screen overflow-x-hidden" style="background-color: #FFFCF6;">
+    <header class="relative w-full overflow-hidden">
+      <img
+        src="/assets/images/adminlogin.jpg"
+        alt="Flores Eternas"
+        class="block w-full h-auto"
+      />
+      <div class="absolute inset-0 bg-black/10">
         <nav class="max-w-6xl mx-auto flex items-center justify-between px-4 py-6 h-full">
           <div class="flex-1" />
         </nav>
       </div>
     </header>
 
-    <div class="flex justify-center -mt-90 relative z-10">
+    <div class="flex justify-center -mt-16 sm:-mt-24 lg:-mt-32 relative z-10">
       <img
         :src="logoUrl"
         alt="Flores Eternas"
-        class="h-80 object-contain"
+        class="h-40 sm:h-56 lg:h-72 object-contain"
       />
     </div>
 
-    <main class="relative -mt-10 px-4 pb-12">
+    <main class="relative -mt-4 sm:-mt-6 px-4 pb-12">
       <div class="max-w-sm mx-auto">
         <UiCard :elevated="true" :padding="8">
           <div class="max-w-xs mx-auto flex flex-col justify-center py-6">

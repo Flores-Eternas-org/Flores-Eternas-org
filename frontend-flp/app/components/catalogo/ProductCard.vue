@@ -59,6 +59,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import type { RamoResumen } from '../../models/catalogo.model'
+import { formatoPrecio } from '~/utils/formatters'
 
 const props = defineProps<{
   producto: RamoResumen
@@ -82,8 +83,4 @@ const badgeLabel = computed(() => {
   if (props.badge === 'entrega-inmediata') return 'Entrega inmediata'
   return ''
 })
-
-function formatoPrecio(valor: number): string {
-  return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(valor)
-}
 </script>

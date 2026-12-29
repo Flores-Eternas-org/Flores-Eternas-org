@@ -3,12 +3,14 @@ package flores.eternas.backend.services;
 import flores.eternas.backend.dto.*;
 import flores.eternas.backend.exception.ValidacionException;
 import flores.eternas.backend.model.*;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import flores.eternas.backend.repository.*;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -57,49 +59,46 @@ public class RamoService {
     public CatalogoResponse obtenerCatalogo() {
         CatalogoResponse response = new CatalogoResponse();
 
-        Optional<CategoriaRamo> catPredefinidos = categoriaRamoRepository
-                .findByDescripcionCategoriaRamoIgnoreCase("Predefinidos");
-        Optional<CategoriaRamo> catTemporada = categoriaRamoRepository
-                .findByDescripcionCategoriaRamoIgnoreCase("Temporada");
-
-        List<Ramo> predefinidosRaw = catPredefinidos
-                .map(cat -> ramoRepository.findByCategoriaWithDetails(cat))
-                .orElse(Collections.emptyList());
-        List<Ramo> temporadaRaw = catTemporada
-                .map(cat -> ramoRepository.findByCategoriaWithDetails(cat))
-                .orElse(Collections.emptyList());
         List<Ramo> todosLosRamos = ramoRepository.findAllDisponiblesWithCategoria();
 
         Instant ahora = Instant.now();
-        Set<Long> ids = new HashSet<>();
-        predefinidosRaw.forEach(r -> ids.add(r.getId()));
-        temporadaRaw.forEach(r -> ids.add(r.getId()));
-        todosLosRamos.forEach(r -> ids.add(r.getId()));
+        Set<Long> ids = todosLosRamos.stream().map(Ramo::getId).collect(Collectors.toSet());
         Map<Long, Long> reservados = reservaStockService.reservadoActivoPorRamos(ids, ahora);
 
+        List<Ramo> predefinidosRaw = todosLosRamos.stream()
+                .filter(r -> r.getCategoriaRamo() != null
+                        && "Predefinidos".equalsIgnoreCase(r.getCategoriaRamo().getDescripcionCategoriaRamo()))
+                .toList();
+        List<Ramo> temporadaRaw = todosLosRamos.stream()
+                .filter(r -> r.getCategoriaRamo() != null
+                        && "Temporada".equalsIgnoreCase(r.getCategoriaRamo().getDescripcionCategoriaRamo()))
+                .toList();
         List<RamoResumenDTO> predefinidos = mapearDisponibles(predefinidosRaw, reservados);
         List<RamoResumenDTO> temporada = mapearDisponibles(temporadaRaw, reservados);
 
         response.setPredefinidos(predefinidos);
         response.setTemporada(temporada);
 
-        // Una sola query JOIN FETCH en vez de N+1
-        Map<String, List<RamoResumenDTO>> agrupados = todosLosRamos.stream()
-                .filter(r -> reservaStockService.esDisponibleEfectivo(r, reservados.getOrDefault(r.getId(), 0L)))
-                .filter(r -> r.getCategoriaRamo() == null
-                        || !"Personalizado".equalsIgnoreCase(r.getCategoriaRamo().getDescripcionCategoriaRamo()))
-                .collect(Collectors.groupingBy(
-                        r -> r.getCategoriaRamo() != null
-                                ? r.getCategoriaRamo().getDescripcionCategoriaRamo()
-                                : "Sin categoría",
-                        Collectors.mapping(r -> toResumenDTO(r, reservados.getOrDefault(r.getId(), 0L)), Collectors.toList())
-                ));
+        Map<Long, List<Ramo>> porCategoria = todosLosRamos.stream()
+                .filter(r -> r.getCategoriaRamo() != null)
+                .collect(Collectors.groupingBy(r -> r.getCategoriaRamo().getId()));
 
         List<CategoriaSeccionDTO> secciones = new ArrayList<>();
-        for (Map.Entry<String, List<RamoResumenDTO>> entry : agrupados.entrySet()) {
-            if (!entry.getValue().isEmpty()) {
-                String badge = determinarBadge(entry.getKey());
-                secciones.add(new CategoriaSeccionDTO(entry.getKey(), entry.getValue(), badge));
+        List<CategoriaRamo> categorias = categoriaRamoRepository.findAll().stream()
+                .sorted(java.util.Comparator.comparing(CategoriaRamo::getId))
+                .toList();
+        for (CategoriaRamo cat : categorias) {
+            if ("Personalizado".equalsIgnoreCase(cat.getDescripcionCategoriaRamo())) {
+                continue;
+            }
+            List<Ramo> ramosCategoria = porCategoria.getOrDefault(cat.getId(), Collections.emptyList());
+            List<RamoResumenDTO> disponibles = mapearDisponibles(ramosCategoria, reservados);
+            if (!disponibles.isEmpty()) {
+                secciones.add(new CategoriaSeccionDTO(
+                        cat.getDescripcionCategoriaRamo(),
+                        disponibles,
+                        determinarBadge(cat.getDescripcionCategoriaRamo()),
+                        cat.getColor()));
             }
         }
         response.setSecciones(secciones);
@@ -119,6 +118,10 @@ public class RamoService {
                 .filter(r -> reservaStockService.esDisponibleEfectivo(r, reservados.getOrDefault(r.getId(), 0L)))
                 .map(r -> toResumenDTO(r, reservados.getOrDefault(r.getId(), 0L)))
                 .collect(Collectors.toList());
+    }
+
+    private BigDecimal normalizarPrecio(BigDecimal precio) {
+        return precio != null ? precio.setScale(0, RoundingMode.HALF_UP) : null;
     }
 
     private String determinarBadge(String nombreCategoria) {
@@ -217,7 +220,7 @@ public class RamoService {
         validarStockNoNegativo(dto.getStock());
         Ramo ramo = new Ramo();
         ramo.setNombreRamo(dto.getNombreRamo());
-        ramo.setPrecioRamo(dto.getPrecioRamo());
+        ramo.setPrecioRamo(normalizarPrecio(dto.getPrecioRamo()));
         ramo.setDescripcionRamo(dto.getDescripcionRamo());
         ramo.setFotoRamo(dto.getFotoRamo());
         ramo.setDisponible(dto.getDisponible() != null ? dto.getDisponible() : true);
@@ -264,7 +267,7 @@ public class RamoService {
         }
 
         ramo.setNombreRamo(dto.getNombreRamo());
-        ramo.setPrecioRamo(dto.getPrecioRamo());
+        ramo.setPrecioRamo(normalizarPrecio(dto.getPrecioRamo()));
         ramo.setDescripcionRamo(dto.getDescripcionRamo());
         ramo.setFotoRamo(dto.getFotoRamo());
         if (dto.getDisponible() != null) {
@@ -356,6 +359,9 @@ public class RamoService {
                 }
                 Inventario insumo = inventarioRepository.findById(inventarioId)
                         .orElseThrow(() -> new EntityNotFoundException("Insumo no encontrado con id: " + inventarioId));
+                if (insumo.getTipo() != TipoInsumo.ADICION) {
+                    throw new ValidacionException("Solo los insumos de tipo Adición pueden agregarse como adición al ramo.");
+                }
                 RamoAdicion ramoAdicion = new RamoAdicion();
                 ramoAdicion.setRamo(ramo);
                 ramoAdicion.setInventario(insumo);
@@ -602,7 +608,8 @@ public class RamoService {
         if (ramo.getCategoriaRamo() != null) {
             dto.setCategoria(new CategoriaRamoDTO(
                     ramo.getCategoriaRamo().getId(),
-                    ramo.getCategoriaRamo().getDescripcionCategoriaRamo()
+                    ramo.getCategoriaRamo().getDescripcionCategoriaRamo(),
+                    ramo.getCategoriaRamo().getColor()
             ));
         }
 
@@ -662,6 +669,7 @@ public class RamoService {
             return Collections.emptyList();
         }
         return ramoAdicionRepository.findByRamoIdWithInventario(ramoId).stream()
+                .filter(ra -> ra.getInventario() != null && ra.getInventario().getTipo() == TipoInsumo.ADICION)
                 .map(ra -> {
                     Inventario insumo = ra.getInventario();
                     InventarioDTO invDto = inventarioService.toDTO(insumo);

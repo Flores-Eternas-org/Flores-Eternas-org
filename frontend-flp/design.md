@@ -71,25 +71,24 @@ Contiene tokens de colores, tipografía, imágenes y convenciones visuales.
 - **Ruta**: `/assets/images/flplogowhite.png`
 - **Usos**: Sobre fondos oscuros (header cuando hay imagen de fondo)
 
-### Logo negro
-- **Nombre**: flplogoblack
-- **Ruta**: `/assets/images/flplogoblack.png`
-- **Usos**: Sobre fondos claros
-
 ### Logo marrón
 - **Nombre**: flplogobrown
 - **Ruta**: `/assets/images/flplogobrown.png`
-- **Usos**: Alternativa para fondos claros
+- **Usos**: Logo de correos electrónicos
 
-### Imagen de fondo landing
-- **Nombre**: landing
-- **Ruta**: `/assets/images/landing.jpg`
-- **Usos**: Imagen de fondo en la parte superior de las páginas de admin
+### Header del catálogo
+- **Nombre**: headernavbar
+- **Ruta**: `/assets/images/headernavbar.jpg`
+- **Usos**: Fondo del header fijo del catálogo
 
-### Imagen provisional (legacy)
-- **Nombre**: FondoProvicional
-- **Ruta**: `/assets/images/FondoProvicional.png`
-- **Usos**: Temporal, será reemplazada por `landing.jpg`
+### Hero principal
+- **Nombres**: hero1, hero2, hero3
+- **Rutas**: `/assets/images/hero1.jpg`, `/assets/images/hero2.jpg`, `/assets/images/hero3.jpg`
+- **Usos**: Carrusel de fondo del hero de la página principal
+
+### Fondos de administración
+- **adminlogin**: `/assets/images/adminlogin.jpg` — Encabezado de login, registro y recuperación de contraseña
+- **fondoadmin**: `/assets/images/fondoadmin.webp` — Fondo del panel administrador
 
 ---
 
@@ -124,7 +123,7 @@ Estas variables están definidas en `app/assets/css/main.css` y se usan con la s
 ## Convenciones de uso
 
 ### Header con imagen de fondo
-1. Usar imagen `landing.jpg` como `background-image`
+1. Usar imagen `headernavbar.jpg` como `background-image`
 2. Overlay semi-transparente oscuro para legibilidad
 3. Logo blanco (`flplogowhite.png`) en la parte superior
 4. Texto en color `text-white` con sombra para contraste

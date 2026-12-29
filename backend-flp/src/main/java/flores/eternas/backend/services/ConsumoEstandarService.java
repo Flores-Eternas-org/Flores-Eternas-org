@@ -3,24 +3,20 @@ package flores.eternas.backend.services;
 import flores.eternas.backend.dto.ConsumoEstandarDTO;
 import flores.eternas.backend.exception.ValidacionException;
 import flores.eternas.backend.model.ConsumoEstandar;
-import flores.eternas.backend.model.DetalleRamo;
 import flores.eternas.backend.model.Inventario;
 import flores.eternas.backend.model.Ramo;
-import flores.eternas.backend.model.TipoFlor;
-import flores.eternas.backend.model.enums.AmbitoConsumo;
 import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import flores.eternas.backend.model.enums.UnidadMedida;
 import flores.eternas.backend.repository.ConsumoEstandarRepository;
 import flores.eternas.backend.repository.InventarioRepository;
 import flores.eternas.backend.repository.RamoRepository;
-import flores.eternas.backend.repository.TipoFlorRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,7 +24,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Administra las recetas de consumo de insumos y calcula los insumos requeridos por pedido.
+ * Administra los insumos que consume cada ramo de catalogo y calcula los insumos
+ * requeridos por pedido. Los ramos personalizados solo descuentan sus adiciones.
  * @author santiago
  */
 @Service
@@ -38,16 +35,13 @@ public class ConsumoEstandarService {
 
     private final ConsumoEstandarRepository consumoRepository;
     private final InventarioRepository inventarioRepository;
-    private final TipoFlorRepository tipoFlorRepository;
     private final RamoRepository ramoRepository;
 
     public ConsumoEstandarService(ConsumoEstandarRepository consumoRepository,
                                   InventarioRepository inventarioRepository,
-                                  TipoFlorRepository tipoFlorRepository,
                                   RamoRepository ramoRepository) {
         this.consumoRepository = consumoRepository;
         this.inventarioRepository = inventarioRepository;
-        this.tipoFlorRepository = tipoFlorRepository;
         this.ramoRepository = ramoRepository;
     }
 
@@ -55,81 +49,66 @@ public class ConsumoEstandarService {
     public List<ConsumoEstandarDTO> listar(String ambitoTexto, Long referenciaId) {
         if (ambitoTexto == null || ambitoTexto.isBlank()) {
             return consumoRepository.findByActivoTrue().stream()
+                    .filter(r -> r.getRamo() != null)
                     .map(this::toDTO)
                     .toList();
         }
-        Ambito ambito = resolverAmbito(ambitoTexto, referenciaId, true);
-        List<ConsumoEstandar> reglas = switch (ambito.tipo()) {
-            case FLOR -> consumoRepository.findByActivoTrueAndTipoFlorId(ambito.referenciaId());
-            case RAMO -> consumoRepository.findByActivoTrueAndRamoId(ambito.referenciaId());
-            case ADICION -> consumoRepository.findByActivoTrueAndInventarioAdicionId(ambito.referenciaId());
-            case BASE_PERSONALIZADO -> consumoRepository.findByActivoTrueAndBasePersonalizadoTrue();
-        };
-        return reglas.stream().map(this::toDTO).toList();
+        if (!"RAMO".equalsIgnoreCase(ambitoTexto.trim())) {
+            throw new ValidacionException("Solo se manejan insumos de ramos de catalogo");
+        }
+        if (referenciaId == null) {
+            throw new ValidacionException("La referencia del ramo es obligatoria");
+        }
+        return consumoRepository.findByActivoTrueAndRamoId(referenciaId).stream()
+                .map(this::toDTO)
+                .toList();
     }
 
     @Transactional
     public List<ConsumoEstandarDTO> reemplazar(String ambitoTexto, Long referenciaId,
                                                List<ConsumoEstandarDTO.ReglaRequest> reglas) {
-        Ambito ambito = resolverAmbito(ambitoTexto, referenciaId, true);
-        List<ConsumoEstandarDTO.ReglaRequest> solicitadas = reglas != null ? reglas : List.of();
-
-        TipoFlor tipoFlor = null;
-        Ramo ramo = null;
-        Inventario adicion = null;
-        List<ConsumoEstandar> existentes;
-        switch (ambito.tipo()) {
-            case FLOR -> {
-                tipoFlor = tipoFlorRepository.findById(ambito.referenciaId())
-                        .orElseThrow(() -> new EntityNotFoundException("Tipo de flor no encontrado: " + ambito.referenciaId()));
-                existentes = consumoRepository.findByTipoFlorId(ambito.referenciaId());
-            }
-            case RAMO -> {
-                ramo = ramoRepository.findById(ambito.referenciaId())
-                        .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado: " + ambito.referenciaId()));
-                existentes = consumoRepository.findByRamoId(ambito.referenciaId());
-            }
-            case ADICION -> {
-                adicion = inventarioRepository.findById(ambito.referenciaId())
-                        .orElseThrow(() -> new EntityNotFoundException("Insumo no encontrado: " + ambito.referenciaId()));
-                existentes = consumoRepository.findByInventarioAdicionId(ambito.referenciaId());
-            }
-            default -> existentes = consumoRepository.findByBasePersonalizadoTrue();
+        if (ambitoTexto == null || !"RAMO".equalsIgnoreCase(ambitoTexto.trim())) {
+            throw new ValidacionException("Solo se manejan insumos de ramos de catalogo");
         }
+        if (referenciaId == null) {
+            throw new ValidacionException("La referencia del ramo es obligatoria");
+        }
+        Ramo ramo = ramoRepository.findById(referenciaId)
+                .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado: " + referenciaId));
 
+        List<ConsumoEstandar> existentes = consumoRepository.findByRamoId(referenciaId);
         consumoRepository.deleteAll(existentes);
 
+        List<ConsumoEstandarDTO.ReglaRequest> solicitadas = reglas != null ? reglas : List.of();
         Set<Long> insumosVistos = new HashSet<>();
         List<ConsumoEstandar> nuevas = new ArrayList<>();
         for (ConsumoEstandarDTO.ReglaRequest regla : solicitadas) {
             if (regla == null || regla.getInventarioInsumoId() == null) {
-                throw new ValidacionException("Cada regla debe indicar un insumo válido");
+                throw new ValidacionException("Cada insumo debe ser valido");
             }
             if (!insumosVistos.add(regla.getInventarioInsumoId())) {
-                throw new ValidacionException("No se puede repetir el mismo insumo en una receta");
+                throw new ValidacionException("No se puede repetir el mismo insumo");
             }
             BigDecimal cantidad = regla.getCantidad();
             if (cantidad == null || cantidad.signum() <= 0) {
                 throw new ValidacionException("La cantidad de cada insumo debe ser mayor a cero");
             }
-            if (ambito.tipo() == AmbitoConsumo.ADICION
-                    && ambito.referenciaId().equals(regla.getInventarioInsumoId())) {
-                throw new ValidacionException("Una adición no puede consumirse a sí misma en su receta");
-            }
-
             Inventario insumo = inventarioRepository.findById(regla.getInventarioInsumoId())
                     .orElseThrow(() -> new EntityNotFoundException("Insumo no encontrado: " + regla.getInventarioInsumoId()));
             if (insumo.getEstado() != Estado.DISPONIBLE) {
-                throw new ValidacionException("El insumo " + insumo.getNombreInventario() + " no está disponible");
+                throw new ValidacionException("El insumo " + insumo.getNombreInventario() + " no esta disponible");
+            }
+            if (insumo.getTipo() != TipoInsumo.INSUMO) {
+                throw new ValidacionException("Solo los insumos de tipo Insumo pueden usarse en un ramo");
             }
             validarCantidad(cantidad, insumo.getUnidadMedida());
 
             ConsumoEstandar nueva = new ConsumoEstandar();
             nueva.setInventarioInsumo(insumo);
-            nueva.setTipoFlor(tipoFlor);
+            nueva.setTipoFlor(null);
             nueva.setRamo(ramo);
-            nueva.setInventarioAdicion(adicion);
-            nueva.setBasePersonalizado(ambito.tipo() == AmbitoConsumo.BASE_PERSONALIZADO);
+            nueva.setInventarioAdicion(null);
+            nueva.setBasePersonalizado(false);
             nueva.setCantidad(cantidad);
             nueva.setDescripcion(regla.getDescripcion());
             nueva.setActivo(true);
@@ -141,8 +120,7 @@ public class ConsumoEstandarService {
     }
 
     /**
-     * Calcula los insumos requeridos para vender un ramo de catálogo.
-     * Incluye la receta fija del ramo y las recetas por unidad de sus flores.
+     * Calcula los insumos fijos requeridos para vender un ramo de catalogo.
      * @author santiago
      */
     @Transactional(readOnly = true)
@@ -150,38 +128,19 @@ public class ConsumoEstandarService {
         if (cantidadRamos <= 0) {
             throw new ValidacionException("La cantidad de ramos debe ser mayor a cero");
         }
-        Ramo ramo = ramoRepository.findById(ramoId)
-                .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado: " + ramoId));
-
-        Map<Long, Integer> cantidadesPorFlor = new HashMap<>();
-        if (ramo.getDetallesRamo() != null) {
-            for (DetalleRamo detalle : ramo.getDetallesRamo()) {
-                if (detalle.getTipoFlor() != null && detalle.getCantidad() != null && detalle.getCantidad() > 0) {
-                    cantidadesPorFlor.merge(detalle.getTipoFlor().getId(), detalle.getCantidad(), Integer::sum);
-                }
-            }
+        if (!ramoRepository.existsById(ramoId)) {
+            throw new EntityNotFoundException("Ramo no encontrado: " + ramoId);
         }
-
         BigDecimal factor = BigDecimal.valueOf(cantidadRamos);
         Map<Long, BigDecimal> resultado = new LinkedHashMap<>();
-        for (ConsumoEstandar regla : consumoRepository.findByActivoTrue()) {
-            if (regla.getRamo() != null && ramoId.equals(regla.getRamo().getId())) {
-                acumular(resultado, regla.getInventarioInsumo().getId(), regla.getCantidad().multiply(factor));
-            }
-            if (regla.getTipoFlor() != null) {
-                Integer cantidadFlores = cantidadesPorFlor.get(regla.getTipoFlor().getId());
-                if (cantidadFlores != null && cantidadFlores > 0) {
-                    acumular(resultado, regla.getInventarioInsumo().getId(),
-                            regla.getCantidad().multiply(BigDecimal.valueOf(cantidadFlores)).multiply(factor));
-                }
-            }
+        for (ConsumoEstandar regla : consumoRepository.findByActivoTrueAndRamoId(ramoId)) {
+            acumular(resultado, regla.getInventarioInsumo().getId(), regla.getCantidad().multiply(factor));
         }
         return resultado;
     }
 
     /**
-     * Calcula los insumos requeridos para un ramo personalizado.
-     * Las cantidades por flor y por adición corresponden a un ramo personalizado.
+     * Un ramo personalizado solo consume las adiciones elegidas, una unidad por cada adicion.
      * @author santiago
      */
     @Transactional(readOnly = true)
@@ -191,27 +150,12 @@ public class ConsumoEstandarService {
         if (cantidadRamosPersonalizados <= 0) {
             throw new ValidacionException("La cantidad de ramos debe ser mayor a cero");
         }
-        List<ConsumoEstandar> reglas = consumoRepository.findByActivoTrue();
         BigDecimal factor = BigDecimal.valueOf(cantidadRamosPersonalizados);
         Map<Long, BigDecimal> resultado = new LinkedHashMap<>();
-
-        for (ConsumoEstandar regla : reglas) {
-            if (Boolean.TRUE.equals(regla.getBasePersonalizado())) {
-                acumular(resultado, regla.getInventarioInsumo().getId(), regla.getCantidad().multiply(factor));
-            }
-            if (regla.getTipoFlor() != null && cantidadesPorTipoFlor != null) {
-                Integer cantidadFlores = cantidadesPorTipoFlor.get(regla.getTipoFlor().getId());
-                if (cantidadFlores != null && cantidadFlores > 0) {
-                    acumular(resultado, regla.getInventarioInsumo().getId(),
-                            regla.getCantidad().multiply(BigDecimal.valueOf(cantidadFlores)).multiply(factor));
-                }
-            }
-        }
-
         if (cantidadesPorAdicion != null) {
             for (Map.Entry<Long, Integer> entrada : cantidadesPorAdicion.entrySet()) {
                 if (entrada.getValue() != null && entrada.getValue() > 0) {
-                    acumularAdicion(resultado, reglas, entrada.getKey(),
+                    acumular(resultado, entrada.getKey(),
                             BigDecimal.valueOf(entrada.getValue()).multiply(factor));
                 }
             }
@@ -220,8 +164,7 @@ public class ConsumoEstandarService {
     }
 
     /**
-     * Calcula los insumos requeridos para vender una adición.
-     * Si la adición tiene receta activa se consume la receta; si no, su propio stock 1:1.
+     * Cada adicion descuenta su propio stock uno a uno.
      * @author santiago
      */
     @Transactional(readOnly = true)
@@ -230,83 +173,26 @@ public class ConsumoEstandarService {
             throw new ValidacionException("La cantidad de adiciones debe ser mayor a cero");
         }
         Map<Long, BigDecimal> resultado = new LinkedHashMap<>();
-        acumularAdicion(resultado, consumoRepository.findByActivoTrue(), inventarioId,
-                BigDecimal.valueOf(cantidadAdiciones));
+        acumular(resultado, inventarioId, BigDecimal.valueOf(cantidadAdiciones));
         return resultado;
     }
 
     @Transactional(readOnly = true)
     public boolean tieneRecetaAdicion(Long adicionId) {
-        return consumoRepository.existsByActivoTrueAndInventarioAdicionId(adicionId);
+        return false;
     }
 
     /**
-     * Indica si un insumo participa en recetas activas como consumido o como adición con receta.
+     * Indica si un insumo se usa como insumo fijo de algun ramo de catalogo.
      * @author santiago
      */
     @Transactional(readOnly = true)
     public boolean tieneRecetasActivas(Long inventarioId) {
-        return consumoRepository.existsByActivoTrueAndInventarioInsumoId(inventarioId)
-                || consumoRepository.existsByActivoTrueAndInventarioAdicionId(inventarioId);
-    }
-
-    private void acumularAdicion(Map<Long, BigDecimal> resultado, List<ConsumoEstandar> reglas,
-                                 Long adicionId, BigDecimal cantidadAdiciones) {
-        boolean tieneReceta = false;
-        for (ConsumoEstandar regla : reglas) {
-            if (regla.getInventarioAdicion() != null && adicionId.equals(regla.getInventarioAdicion().getId())) {
-                acumular(resultado, regla.getInventarioInsumo().getId(),
-                        regla.getCantidad().multiply(cantidadAdiciones));
-                tieneReceta = true;
-            }
-        }
-        if (!tieneReceta) {
-            acumular(resultado, adicionId, cantidadAdiciones);
-        }
+        return consumoRepository.existsByActivoTrueAndInventarioInsumoId(inventarioId);
     }
 
     private void acumular(Map<Long, BigDecimal> resultado, Long insumoId, BigDecimal cantidad) {
         resultado.merge(insumoId, cantidad, BigDecimal::add);
-    }
-
-    private Ambito resolverAmbito(String ambitoTexto, Long referenciaId, boolean verificarExistencia) {
-        if (ambitoTexto == null || ambitoTexto.isBlank()) {
-            throw new ValidacionException("El ámbito es obligatorio");
-        }
-        AmbitoConsumo tipo;
-        try {
-            tipo = AmbitoConsumo.valueOf(ambitoTexto.trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new ValidacionException("Ámbito inválido: " + ambitoTexto);
-        }
-        if (tipo == AmbitoConsumo.BASE_PERSONALIZADO) {
-            return new Ambito(tipo, null);
-        }
-        if (referenciaId == null) {
-            throw new ValidacionException("La referencia del ámbito es obligatoria");
-        }
-        if (verificarExistencia) {
-            switch (tipo) {
-                case FLOR -> {
-                    if (!tipoFlorRepository.existsById(referenciaId)) {
-                        throw new EntityNotFoundException("Tipo de flor no encontrado: " + referenciaId);
-                    }
-                }
-                case RAMO -> {
-                    if (!ramoRepository.existsById(referenciaId)) {
-                        throw new EntityNotFoundException("Ramo no encontrado: " + referenciaId);
-                    }
-                }
-                case ADICION -> {
-                    if (!inventarioRepository.existsById(referenciaId)) {
-                        throw new EntityNotFoundException("Insumo no encontrado: " + referenciaId);
-                    }
-                }
-                default -> {
-                }
-            }
-        }
-        return new Ambito(tipo, referenciaId);
     }
 
     private void validarCantidad(BigDecimal cantidad, UnidadMedida unidad) {
@@ -315,7 +201,7 @@ public class ConsumoEstandarService {
             throw new ValidacionException("La unidad " + unidad + " solo admite cantidades enteras");
         }
         if (decimales > MAX_DECIMALES) {
-            throw new ValidacionException("La cantidad admite como máximo " + MAX_DECIMALES + " decimales");
+            throw new ValidacionException("La cantidad admite como maximo " + MAX_DECIMALES + " decimales");
         }
     }
 
@@ -334,8 +220,5 @@ public class ConsumoEstandarService {
                 regla.getDescripcion(),
                 regla.getActivo()
         );
-    }
-
-    private record Ambito(AmbitoConsumo tipo, Long referenciaId) {
     }
 }

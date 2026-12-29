@@ -5,12 +5,14 @@ import flores.eternas.backend.exception.ValidacionException;
 import flores.eternas.backend.model.Inventario;
 import flores.eternas.backend.model.enums.Estado;
 import flores.eternas.backend.model.enums.UnidadMedida;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import flores.eternas.backend.repository.InventarioRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -56,15 +58,19 @@ public class InventarioService {
 
     public InventarioDTO crear(InventarioDTO dto) {
         UnidadMedida unidad = dto.getUnidadMedida() != null ? dto.getUnidadMedida() : UnidadMedida.UNIDAD;
-        validarDTO(dto, unidad);
+        TipoInsumo tipo = dto.getTipo() != null ? dto.getTipo() : TipoInsumo.INSUMO;
+        validarDTO(dto, unidad, tipo);
 
         Inventario entity = new Inventario();
         entity.setNombreInventario(dto.getNombre());
         entity.setDescripcionInventario(dto.getDescripcion());
-        entity.setPrecioCosto(dto.getPrecioCosto());
-        entity.setPrecioVenta(dto.getPrecioVenta() != null ? dto.getPrecioVenta() : dto.getPrecioCosto());
+        entity.setPrecioCosto(normalizarPrecio(dto.getPrecioCosto()));
+        entity.setPrecioVenta(tipo == TipoInsumo.ADICION
+                ? normalizarPrecio(dto.getPrecioVenta() != null ? dto.getPrecioVenta() : dto.getPrecioCosto())
+                : null);
         entity.setStock(dto.getStock());
         entity.setUnidadMedida(unidad);
+        entity.setTipo(tipo);
         entity.setEstado(dto.getEstado() != null ? dto.getEstado() : Estado.DISPONIBLE);
 
         Inventario guardado = repository.save(entity);
@@ -77,13 +83,14 @@ public class InventarioService {
 
         UnidadMedida unidadActual = entity.getUnidadMedida() != null ? entity.getUnidadMedida() : UnidadMedida.UNIDAD;
         UnidadMedida unidad = dto.getUnidadMedida() != null ? dto.getUnidadMedida() : unidadActual;
-        validarDTO(dto, unidad);
+        TipoInsumo tipo = dto.getTipo() != null ? dto.getTipo() : (entity.getTipo() != null ? entity.getTipo() : TipoInsumo.INSUMO);
+        validarDTO(dto, unidad, tipo);
 
         if (unidad != unidadActual
                 && (consumoEstandarService.tieneRecetasActivas(id)
                     || reservaInsumoService.tieneReservasActivas(id))) {
             throw new ValidacionException(
-                    "No se puede cambiar la unidad de medida: el insumo tiene recetas o reservas activas");
+                    "No se puede cambiar la unidad de medida: el insumo tiene insumos de ramo o reservas activas");
         }
 
         BigDecimal reservado = stockReservado(entity);
@@ -94,10 +101,13 @@ public class InventarioService {
 
         entity.setNombreInventario(dto.getNombre());
         entity.setDescripcionInventario(dto.getDescripcion());
-        entity.setPrecioCosto(dto.getPrecioCosto());
-        entity.setPrecioVenta(dto.getPrecioVenta() != null ? dto.getPrecioVenta() : dto.getPrecioCosto());
+        entity.setPrecioCosto(normalizarPrecio(dto.getPrecioCosto()));
+        entity.setPrecioVenta(tipo == TipoInsumo.ADICION
+                ? normalizarPrecio(dto.getPrecioVenta() != null ? dto.getPrecioVenta() : dto.getPrecioCosto())
+                : null);
         entity.setStock(dto.getStock());
         entity.setUnidadMedida(unidad);
+        entity.setTipo(tipo);
         if (dto.getEstado() != null) {
             entity.setEstado(dto.getEstado());
         } else if (entity.getEstado() == null) {
@@ -136,7 +146,8 @@ public class InventarioService {
                 reservado,
                 vendible,
                 disponible,
-                inventario.getEstado()
+                inventario.getEstado(),
+                inventario.getTipo()
         );
     }
 
@@ -147,23 +158,8 @@ public class InventarioService {
      */
     @Transactional(readOnly = true)
     public boolean adicionDisponible(Inventario adicion) {
-        if (adicion == null || adicion.getEstado() != Estado.DISPONIBLE) {
+        if (adicion == null || adicion.getEstado() != Estado.DISPONIBLE || adicion.getTipo() != TipoInsumo.ADICION) {
             return false;
-        }
-        if (consumoEstandarService.tieneRecetaAdicion(adicion.getId())) {
-            Map<Long, BigDecimal> requeridos = consumoEstandarService.calcularConsumoAdicion(adicion.getId(), 1);
-            for (Map.Entry<Long, BigDecimal> req : requeridos.entrySet()) {
-                Inventario insumo = repository.findById(req.getKey()).orElse(null);
-                if (insumo == null || insumo.getEstado() != Estado.DISPONIBLE) {
-                    return false;
-                }
-                InventarioDTO dto = toDTO(insumo);
-                if (dto.getStockVendible() != null
-                        && dto.getStockVendible().compareTo(req.getValue()) < 0) {
-                    return false;
-                }
-            }
-            return true;
         }
         InventarioDTO dto = toDTO(adicion);
         return dto.getStockVendible() == null || dto.getStockVendible().compareTo(BigDecimal.ZERO) > 0;
@@ -176,7 +172,7 @@ public class InventarioService {
         return reservaInsumoService.reservadoActivo(inventario.getId(), java.time.Instant.now());
     }
 
-    private void validarDTO(InventarioDTO dto, UnidadMedida unidad) {
+    private void validarDTO(InventarioDTO dto, UnidadMedida unidad, TipoInsumo tipo) {
         BigDecimal stock = dto.getStock();
         if (stock != null) {
             if (stock.signum() < 0) {
@@ -187,11 +183,13 @@ public class InventarioService {
                 throw new ValidacionException("La unidad " + unidad + " solo admite cantidades enteras");
             }
             if (decimales > MAX_DECIMALES) {
-                throw new ValidacionException("El stock admite como máximo " + MAX_DECIMALES + " decimales");
+                throw new ValidacionException("El stock admite como mÃ¡ximo " + MAX_DECIMALES + " decimales");
             }
         }
         validarPrecio(dto.getPrecioCosto(), "costo");
-        validarPrecio(dto.getPrecioVenta(), "venta");
+        if (tipo == TipoInsumo.ADICION) {
+            validarPrecio(dto.getPrecioVenta(), "venta");
+        }
     }
 
     private void validarPrecio(BigDecimal precio, String tipo) {
@@ -199,4 +197,9 @@ public class InventarioService {
             throw new ValidacionException("El precio de " + tipo + " no puede ser negativo");
         }
     }
+
+    private BigDecimal normalizarPrecio(BigDecimal precio) {
+        return precio != null ? precio.setScale(0, RoundingMode.HALF_UP) : null;
+    }
 }
+

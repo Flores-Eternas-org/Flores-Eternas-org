@@ -1,5 +1,5 @@
 <template>
-  <div v-if="esSidebar" class="w-full min-h-[50vh] max-h-[85vh] bg-white border border-border-soft flex flex-col">
+  <div v-if="esSidebar && !soloOverlay" class="w-full min-h-[50vh] max-h-[85vh] bg-white border border-border-soft flex flex-col">
     <div class="flex items-center justify-between px-4 py-3 border-b border-border-soft">
       <h2 class="font-serif text-base text-text-primary font-medium">{{ titulo }}</h2>
       <button class="text-text-primary/60 hover:text-text-primary p-1 lg:hidden" @click="store.cerrarOverlay()">
@@ -9,7 +9,7 @@
     <ContCartInterno @realizar-pedido="handleRealizarPedido" @cerrar-y-limpiar="cerrarYLimpiar" />
   </div>
 
-  <Teleport v-if="esOverlay && !soloSidebar" to="body">
+  <Teleport v-if="(esOverlay || soloOverlay) && !soloSidebar" to="body">
     <Transition name="cart-slide">
       <div v-if="store.abierto" class="fixed inset-0 z-50 flex justify-end">
         <div class="absolute inset-0 bg-black/30" @click="store.cerrarOverlay()" />
@@ -37,7 +37,7 @@ import type { Local } from '~/models/local.model'
 
 const store = useCartStore()
 
-const props = defineProps<{ soloSidebar?: boolean }>()
+const props = defineProps<{ soloSidebar?: boolean; soloOverlay?: boolean }>()
 
 const locales = ref<Local[]>([])
 
@@ -57,6 +57,7 @@ const titulo = computed(() => {
 
 const esSidebar = computed(() => store.vista === 'sidebar')
 const esOverlay = computed(() => store.vista === 'overlay')
+const soloOverlay = computed(() => props.soloOverlay === true)
 
 /**
  * Normaliza el teléfono agregando el prefijo nacional +57 por defecto cuando

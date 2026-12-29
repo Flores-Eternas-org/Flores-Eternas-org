@@ -4,7 +4,7 @@ import type { RamoResponse, DetalleLineaForm } from '../models/ramo.model'
 import type { CategoriaRamo } from '../models/categoria-ramo.model'
 import type { TipoFlor } from '../models/tipo-flor.model'
 import type { ColorFlor } from '../models/color-flor.model'
-import type { ReglaConsumo, ReglaConsumoForm, AmbitoConsumo, ReglaConsumoRequest } from '../models/consumo.model'
+import type { ReglaConsumo, ReglaConsumoForm, ReglaConsumoRequest } from '../models/consumo.model'
 import type { Inventario } from '../models/inventario.model'
 import { ramoService } from '../services/ramo.service'
 import { categoriaRamoService } from '../services/categoria-ramo.service'
@@ -15,7 +15,7 @@ import { inventarioService } from '../services/inventario.service'
 
 export const useNegocioStore = defineStore('negocio', () => {
 
-  /* ─── Sección A: Ramos ─── */
+  /* ===== Ramos de catalogo ===== */
   const ramos = ref<RamoResponse[]>([])
   const ramoLoading = ref(false)
   const ramoError = ref<string | null>(null)
@@ -32,7 +32,7 @@ export const useNegocioStore = defineStore('negocio', () => {
   const ramoFormDetalles = ref<DetalleLineaForm[]>([])
   const ramoFormColoresIds = ref<number[]>([])
   const ramoFormAdicionesIds = ref<number[]>([])
-  const ramoFormConsumos = ref<ReglaConsumoForm[]>([])
+  const ramoFormInsumos = ref<ReglaConsumoForm[]>([])
 
   const esEdicionRamo = computed(() => ramoEditandoId.value !== null)
 
@@ -49,7 +49,7 @@ export const useNegocioStore = defineStore('negocio', () => {
     ramoFormDetalles.value = []
     ramoFormColoresIds.value = []
     ramoFormAdicionesIds.value = []
-    ramoFormConsumos.value = []
+    ramoFormInsumos.value = []
   }
 
   function agregarLineaDetalle() {
@@ -92,7 +92,7 @@ export const useNegocioStore = defineStore('negocio', () => {
 
       const payload = {
         nombreRamo: ramoFormNombre.value,
-        precioRamo: ramoFormPrecio.value!,
+        precioRamo: Math.round(Number(ramoFormPrecio.value)),
         descripcionRamo: ramoFormDescripcion.value,
         fotoRamo: ramoFormFoto.value,
         idCategoriaRamo: ramoFormIdCategoria.value!,
@@ -107,7 +107,7 @@ export const useNegocioStore = defineStore('negocio', () => {
         ? await ramoService.actualizar(ramoEditandoId.value, payload)
         : await ramoService.crear(payload)
 
-      const reglas = reglasFormARequest(ramoFormConsumos.value)
+      const reglas = reglasFormARequest(ramoFormInsumos.value)
       await consumoService.reemplazar('RAMO', guardado.id, reglas)
 
       resetRamoForm()
@@ -138,7 +138,7 @@ export const useNegocioStore = defineStore('negocio', () => {
     }))
     ramoFormColoresIds.value = (ramo.colores ?? []).map(c => c.id)
     ramoFormAdicionesIds.value = (ramo.adiciones ?? []).map(a => a.inventarioId)
-    ramoFormConsumos.value = consumos.value
+    ramoFormInsumos.value = consumos.value
       .filter(c => c.ramoId === ramo.id)
       .map(c => ({
         inventarioInsumoId: c.inventarioInsumoId,
@@ -161,19 +161,19 @@ export const useNegocioStore = defineStore('negocio', () => {
     }
   }
 
-  /* ─── Sección B: Categorías (eventos) ─── */
+  /* ===== Eventos (categorias de ramo) ===== */
   const categorias = ref<CategoriaRamo[]>([])
   const catLoading = ref(false)
   const catError = ref<string | null>(null)
-
   const catFormNombre = ref('')
+  const catFormColor = ref<string | null>(null)
   const catEditandoId = ref<number | null>(null)
-
   const esEdicionCat = computed(() => catEditandoId.value !== null)
 
   function resetCatForm() {
     catEditandoId.value = null
     catFormNombre.value = ''
+    catFormColor.value = null
   }
 
   async function cargarCategorias() {
@@ -181,8 +181,9 @@ export const useNegocioStore = defineStore('negocio', () => {
     catError.value = null
     try {
       categorias.value = await categoriaRamoService.listar()
+      categoriasDisponibles.value = categorias.value
     } catch (e) {
-      catError.value = e instanceof Error ? e.message : 'Error al cargar categorías'
+      catError.value = e instanceof Error ? e.message : 'Error al cargar eventos'
     } finally {
       catLoading.value = false
     }
@@ -192,16 +193,19 @@ export const useNegocioStore = defineStore('negocio', () => {
     catLoading.value = true
     catError.value = null
     try {
+      const payload = {
+        descripcionCategoriaRamo: catFormNombre.value,
+        color: catFormColor.value || null,
+      }
       if (catEditandoId.value) {
-        await categoriaRamoService.actualizar(catEditandoId.value, { descripcionCategoriaRamo: catFormNombre.value })
+        await categoriaRamoService.actualizar(catEditandoId.value, payload)
       } else {
-        await categoriaRamoService.crear({ descripcionCategoriaRamo: catFormNombre.value })
+        await categoriaRamoService.crear(payload)
       }
       resetCatForm()
       await cargarCategorias()
-      categoriasDisponibles.value = categorias.value
     } catch (e) {
-      catError.value = e instanceof Error ? e.message : 'Error al guardar categoría'
+      catError.value = e instanceof Error ? e.message : 'Error al guardar evento'
     } finally {
       catLoading.value = false
     }
@@ -210,6 +214,7 @@ export const useNegocioStore = defineStore('negocio', () => {
   function editarCategoria(cat: CategoriaRamo) {
     catEditandoId.value = cat.id
     catFormNombre.value = cat.descripcionCategoriaRamo
+    catFormColor.value = cat.color ?? null
   }
 
   async function eliminarCategoria(id: number) {
@@ -218,25 +223,19 @@ export const useNegocioStore = defineStore('negocio', () => {
     try {
       await categoriaRamoService.eliminar(id)
       await cargarCategorias()
-      categoriasDisponibles.value = categorias.value
     } catch (e) {
-      catError.value = e instanceof Error ? e.message : 'Error al eliminar categoría'
+      catError.value = e instanceof Error ? e.message : 'Error al eliminar evento'
     } finally {
       catLoading.value = false
     }
   }
 
-  /* ─── Sección C: Opciones personalizadas ─── */
-  const opcionSeleccionada = ref<'color' | 'flor' | 'base' | null>('flor')
-
-  /* Colores */
+  /* ===== Colores ===== */
   const colores = ref<ColorFlor[]>([])
   const colLoading = ref(false)
   const colError = ref<string | null>(null)
-
   const colFormNombre = ref('')
   const colEditandoId = ref<number | null>(null)
-
   const esEdicionCol = computed(() => colEditandoId.value !== null)
 
   function resetColForm() {
@@ -249,6 +248,7 @@ export const useNegocioStore = defineStore('negocio', () => {
     colError.value = null
     try {
       colores.value = await colorFlorService.listar()
+      coloresDisponibles.value = colores.value
     } catch (e) {
       colError.value = e instanceof Error ? e.message : 'Error al cargar colores'
     } finally {
@@ -267,7 +267,6 @@ export const useNegocioStore = defineStore('negocio', () => {
       }
       resetColForm()
       await cargarColores()
-      coloresDisponibles.value = colores.value
     } catch (e) {
       colError.value = e instanceof Error ? e.message : 'Error al guardar color'
     } finally {
@@ -286,7 +285,6 @@ export const useNegocioStore = defineStore('negocio', () => {
     try {
       await colorFlorService.eliminar(id)
       await cargarColores()
-      coloresDisponibles.value = colores.value
     } catch (e) {
       colError.value = e instanceof Error ? e.message : 'Error al eliminar color'
     } finally {
@@ -294,31 +292,23 @@ export const useNegocioStore = defineStore('negocio', () => {
     }
   }
 
-  /* Flores */
+  /* ===== Flores y precios fijos por cantidad ===== */
   const flores = ref<TipoFlor[]>([])
   const florLoading = ref(false)
   const florError = ref<string | null>(null)
-
   const florFormDescripcion = ref('')
-  const florFormPrecio = ref<number | null>(null)
-  const florFormPorcentaje = ref<number | null>(null)
   const florFormIcono = ref<string | null>(null)
   const florFormIconoColor = ref<string | null>(null)
   const florFormPrecios = ref<Array<{ cantidad: number | null; precio: number | null }>>([])
-  const florFormConsumos = ref<ReglaConsumoForm[]>([])
   const florEditandoId = ref<number | null>(null)
-
   const esEdicionFlor = computed(() => florEditandoId.value !== null)
 
   function resetFlorForm() {
     florEditandoId.value = null
     florFormDescripcion.value = ''
-    florFormPrecio.value = null
-    florFormPorcentaje.value = null
     florFormIcono.value = null
     florFormIconoColor.value = null
     florFormPrecios.value = []
-    florFormConsumos.value = []
   }
 
   async function cargarFlores() {
@@ -326,6 +316,7 @@ export const useNegocioStore = defineStore('negocio', () => {
     florError.value = null
     try {
       flores.value = await tipoFlorService.listar()
+      tiposFlorDisponibles.value = flores.value
     } catch (e) {
       florError.value = e instanceof Error ? e.message : 'Error al cargar flores'
     } finally {
@@ -339,12 +330,12 @@ export const useNegocioStore = defineStore('negocio', () => {
     try {
       const precios = florFormPrecios.value
         .filter(p => p.cantidad != null && p.cantidad > 0 && p.precio != null && p.precio > 0)
-        .map(p => ({ cantidad: p.cantidad!, precio: p.precio! }))
+        .map(p => ({ cantidad: p.cantidad!, precio: Math.round(Number(p.precio)) }))
 
       const payload: Record<string, unknown> = {
         descripcionFlor: florFormDescripcion.value,
-        precioUnidad: florFormPrecio.value!,
-        porcentajePorMayor: florFormPorcentaje.value!,
+        precioUnidad: precios[0]?.precio ?? 0,
+        porcentajePorMayor: 0,
         precios,
       }
       if (florFormIcono.value) {
@@ -353,16 +344,14 @@ export const useNegocioStore = defineStore('negocio', () => {
       if (florFormIconoColor.value) {
         payload.iconoColor = florFormIconoColor.value
       }
-      const guardada = florEditandoId.value
-        ? await tipoFlorService.actualizar(florEditandoId.value, payload)
-        : await tipoFlorService.crear(payload)
-
-      await consumoService.reemplazar('FLOR', guardada.id, reglasFormARequest(florFormConsumos.value))
+      if (florEditandoId.value) {
+        await tipoFlorService.actualizar(florEditandoId.value, payload)
+      } else {
+        await tipoFlorService.crear(payload)
+      }
 
       resetFlorForm()
       await cargarFlores()
-      await cargarConsumos()
-      tiposFlorDisponibles.value = flores.value
     } catch (e) {
       florError.value = e instanceof Error ? e.message : 'Error al guardar flor'
     } finally {
@@ -373,18 +362,12 @@ export const useNegocioStore = defineStore('negocio', () => {
   function editarFlor(flor: TipoFlor) {
     florEditandoId.value = flor.id
     florFormDescripcion.value = flor.descripcionFlor
-    florFormPrecio.value = flor.precioUnidad
-    florFormPorcentaje.value = flor.porcentajePorMayor
     florFormIcono.value = flor.icono ?? null
     florFormIconoColor.value = flor.iconoColor ?? null
-    florFormPrecios.value = (flor.precios ?? []).map(p => ({ cantidad: p.cantidad, precio: p.precio }))
-    florFormConsumos.value = consumos.value
-      .filter(c => c.tipoFlorId === flor.id)
-      .map(c => ({
-        inventarioInsumoId: c.inventarioInsumoId,
-        cantidad: c.cantidad,
-        descripcion: c.descripcion ?? '',
-      }))
+    const tiers = (flor.precios ?? []).map(p => ({ cantidad: p.cantidad, precio: p.precio }))
+    florFormPrecios.value = tiers.length > 0
+      ? tiers
+      : (flor.precioUnidad ? [{ cantidad: 1, precio: flor.precioUnidad }] : [{ cantidad: 1, precio: null }])
   }
 
   async function eliminarFlor(id: number) {
@@ -393,7 +376,6 @@ export const useNegocioStore = defineStore('negocio', () => {
     try {
       await tipoFlorService.eliminar(id)
       await cargarFlores()
-      tiposFlorDisponibles.value = flores.value
     } catch (e) {
       florError.value = e instanceof Error ? e.message : 'Error al eliminar flor'
     } finally {
@@ -401,13 +383,15 @@ export const useNegocioStore = defineStore('negocio', () => {
     }
   }
 
-  /* ─── Datos compartidos para dropdowns ─── */
+  /* ===== Datos compartidos ===== */
   const categoriasDisponibles = ref<CategoriaRamo[]>([])
   const tiposFlorDisponibles = ref<TipoFlor[]>([])
   const coloresDisponibles = ref<ColorFlor[]>([])
   const insumos = ref<Inventario[]>([])
   const consumos = ref<ReglaConsumo[]>([])
-  const recetaError = ref<string | null>(null)
+
+  const insumosInsumo = computed(() => insumos.value.filter(i => (i.tipo ?? 'INSUMO') === 'INSUMO'))
+  const insumosAdicion = computed(() => insumos.value.filter(i => i.tipo === 'ADICION'))
 
   async function cargarInsumos() {
     try {
@@ -422,18 +406,6 @@ export const useNegocioStore = defineStore('negocio', () => {
       consumos.value = await consumoService.listar()
     } catch {
       consumos.value = []
-    }
-  }
-
-  async function guardarReceta(ambito: AmbitoConsumo, referenciaId: number | null, reglas: ReglaConsumoForm[]): Promise<boolean> {
-    recetaError.value = null
-    try {
-      await consumoService.reemplazar(ambito, referenciaId, reglasFormARequest(reglas))
-      await Promise.all([cargarConsumos(), cargarInsumos()])
-      return true
-    } catch (e) {
-      recetaError.value = e instanceof Error ? e.message : 'Error al guardar la receta de consumo'
-      return false
     }
   }
 
@@ -485,35 +457,46 @@ export const useNegocioStore = defineStore('negocio', () => {
     ])
   }
 
+  async function cargarNegocio() {
+    await Promise.all([
+      cargarCategorias(),
+      cargarColores(),
+      cargarFlores(),
+      cargarInsumos(),
+      cargarConsumos(),
+    ])
+  }
+
   return {
     ramos, ramoLoading, ramoError,
     ramoEditandoId, ramoFormNombre, ramoFormPrecio, ramoFormDescripcion,
     ramoFormFoto, ramoFormIdCategoria, ramoFormDisponible, ramoFormStock, ramoFormStockReservado, ramoFormDetalles,
-    ramoFormColoresIds, ramoFormAdicionesIds, ramoFormConsumos,
+    ramoFormColoresIds, ramoFormAdicionesIds, ramoFormInsumos,
     esEdicionRamo,
     resetRamoForm, agregarLineaDetalle, eliminarLineaDetalle,
     cargarRamos, guardarRamo, editarRamo, eliminarRamo,
 
     categorias, catLoading, catError,
-    catFormNombre, catEditandoId, esEdicionCat,
+    catFormNombre, catFormColor, catEditandoId, esEdicionCat,
     resetCatForm,
     cargarCategorias, guardarCategoria, editarCategoria, eliminarCategoria,
 
-    opcionSeleccionada,
     colores, colLoading, colError,
     colFormNombre, colEditandoId, esEdicionCol,
     resetColForm,
     cargarColores, guardarColor, editarColor, eliminarColor,
+
     flores, florLoading, florError,
-    florFormDescripcion, florFormPrecio, florFormPorcentaje, florFormIcono, florFormIconoColor, florFormPrecios, florFormConsumos,
+    florFormDescripcion, florFormIcono, florFormIconoColor, florFormPrecios,
     florEditandoId, esEdicionFlor,
     resetFlorForm,
     cargarFlores, guardarFlor, editarFlor, eliminarFlor,
 
-    categoriasDisponibles, tiposFlorDisponibles, coloresDisponibles, insumos, consumos, recetaError,
+    categoriasDisponibles, tiposFlorDisponibles, coloresDisponibles, insumos, consumos,
+    insumosInsumo, insumosAdicion,
     categoriasVisibles, categoriasDisponiblesVisibles, ramosVisibles,
-    cargarDatosCompartidos, cargarTodo,
-    cargarInsumos, cargarConsumos, guardarReceta, reglasFormARequest,
+    cargarDatosCompartidos, cargarTodo, cargarNegocio,
+    cargarInsumos, cargarConsumos, reglasFormARequest,
     cargarCategoriasDisponibles, cargarTiposFlorDisponibles, cargarColoresDisponibles,
   }
 })

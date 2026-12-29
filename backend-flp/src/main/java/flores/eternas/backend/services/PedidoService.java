@@ -8,6 +8,7 @@ import flores.eternas.backend.exception.StockInsuficienteException;
 import flores.eternas.backend.exception.ValidacionException;
 import flores.eternas.backend.model.*;
 import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import flores.eternas.backend.repository.*;
 import jakarta.persistence.EntityNotFoundException;
 
@@ -123,6 +124,7 @@ public class PedidoService {
                 }
                 Inventario inventario = inventarioRepository.findById(adicionReq.getInventarioId())
                         .orElseThrow(() -> new RuntimeException("Adicion no encontrada"));
+                validarAdicionVendible(inventario);
                 cantidadesPorAdicion.merge(inventario.getId(), cantidadAdicion, Integer::sum);
 
                 BigDecimal precioUnitario = precioVentaEfectivo(inventario);
@@ -148,9 +150,8 @@ public class PedidoService {
                 throw new ValidacionException("Un ramo personalizado admite como máximo 2 tipos de flor.");
             }
 
-            BigDecimal precioUnitario = tipoFlorService.resolverPrecioUnitario(tipoFlor, florReq.getCantidad());
-            BigDecimal subtotal = precioUnitario.multiply(BigDecimal.valueOf(florReq.getCantidad()));
-            precioTotalFlores = precioTotalFlores.add(subtotal);
+            BigDecimal precioTramo = tipoFlorService.resolverPrecioTotal(tipoFlor, florReq.getCantidad());
+            precioTotalFlores = precioTotalFlores.add(precioTramo);
         }
 
         BigDecimal total = precioTotalFlores.add(precioAdiciones);
@@ -332,7 +333,8 @@ public class PedidoService {
                             throw new ValidacionException("La adición seleccionada no está disponible para este ramo.");
                         }
                         Inventario adicion = inventarioRepository.findById(adiReq.getInventarioId())
-                                .orElseThrow(() -> new EntityNotFoundException("Adición no encontrada: " + adiReq.getInventarioId()));
+                                .orElseThrow(() -> new EntityNotFoundException("Adici��n no encontrada: " + adiReq.getInventarioId()));
+                        validarAdicionVendible(adicion);
                         int cantidadTotal = cantidadPorRamo * itemReq.getCantidad();
                         BigDecimal precioUnitario = precioVentaEfectivo(adicion);
                         BigDecimal subtotalAdicion = precioUnitario.multiply(BigDecimal.valueOf(cantidadTotal));
@@ -376,6 +378,7 @@ public class PedidoService {
                     }
                     Inventario inventario = inventarioRepository.findById(adicionReq.getInventarioId())
                             .orElseThrow(() -> new RuntimeException("Adicion no encontrada"));
+                    validarAdicionVendible(inventario);
 
                     BigDecimal precioUnitario = precioVentaEfectivo(inventario);
                     BigDecimal subtotal = precioUnitario
@@ -418,9 +421,8 @@ public class PedidoService {
                 TipoFlor tipoFlor = tipoFlorRepository.findById(florReq.getTipoFlorId())
                         .orElseThrow(() -> new RuntimeException("Tipo de flor no encontrado: " + florReq.getTipoFlorId()));
 
-                BigDecimal precioUnitario = tipoFlorService.resolverPrecioUnitario(tipoFlor, florReq.getCantidad());
-                BigDecimal subtotal = precioUnitario.multiply(BigDecimal.valueOf(florReq.getCantidad()));
-                total = total.add(subtotal);
+                BigDecimal precioTramo = tipoFlorService.resolverPrecioTotal(tipoFlor, florReq.getCantidad());
+                total = total.add(precioTramo);
 
                 ColorFlor colorFlor = null;
                 if (florReq.getColorFlorId() != null) {
@@ -526,8 +528,9 @@ public class PedidoService {
                             if (!ramoAdicionRepository.existsByRamoIdAndInventarioId(ramo.getId(), adiReq.getInventarioId())) {
                                 throw new ValidacionException("La adición seleccionada no está disponible para este ramo.");
                             }
-                            inventarioRepository.findById(adiReq.getInventarioId())
-                                    .orElseThrow(() -> new EntityNotFoundException("Adición no encontrada: " + adiReq.getInventarioId()));
+                            Inventario adicionVal = inventarioRepository.findById(adiReq.getInventarioId())
+                                    .orElseThrow(() -> new EntityNotFoundException("Adici��n no encontrada: " + adiReq.getInventarioId()));
+                            validarAdicionVendible(adicionVal);
                             int cantidadTotal = cantidadPorRamo * itemReq.getCantidad();
                             consumoEstandarService.calcularConsumoAdicion(adiReq.getInventarioId(), cantidadTotal)
                                     .forEach((insumoId, cantidadInsumo) ->
@@ -563,8 +566,9 @@ public class PedidoService {
                         if (cantidad <= 0) {
                             throw new ValidacionException("La cantidad de cada adición debe ser mayor a cero.");
                         }
-                        inventarioRepository.findById(adicionReq.getInventarioId())
-                                .orElseThrow(() -> new EntityNotFoundException("Adición no encontrada: " + adicionReq.getInventarioId()));
+                        Inventario adicionVal = inventarioRepository.findById(adicionReq.getInventarioId())
+                                .orElseThrow(() -> new EntityNotFoundException("Adici��n no encontrada: " + adicionReq.getInventarioId()));
+                        validarAdicionVendible(adicionVal);
                         cantidadesPorAdicion.merge(adicionReq.getInventarioId(), cantidad, Integer::sum);
                     }
                 }
@@ -753,7 +757,7 @@ public class PedidoService {
             } else {
                 item.setNombreRamo("Ramo Personalizado");
                 item.setCantidad(detalle.getCantidadFlores());
-                item.setPrecioUnitario(calcularPrecioUnitario(detalle.getTipoFlor()));
+                item.setPrecioUnitario(calcularPrecioUnitario(detalle.getTipoFlor(), detalle.getCantidadFlores()));
             }
             item.setTipoFlor(detalle.getTipoFlor());
             item.setColorFlor(detalle.getColorFlor());
@@ -782,6 +786,12 @@ public class PedidoService {
      * Precio de venta vigente de un insumo, con fallback al costo si no esta definido.
      * @author santiago
      */
+    private void validarAdicionVendible(Inventario inventario) {
+        if (inventario.getTipo() != TipoInsumo.ADICION) {
+            throw new ValidacionException("El insumo seleccionado no es una adicion valida.");
+        }
+    }
+
     private BigDecimal precioVentaEfectivo(Inventario inventario) {
         if (inventario.getPrecioVenta() != null) {
             return inventario.getPrecioVenta();
@@ -789,11 +799,24 @@ public class PedidoService {
         return inventario.getPrecioCosto() != null ? inventario.getPrecioCosto() : BigDecimal.ZERO;
     }
 
-    private BigDecimal calcularPrecioUnitario(String tipoFlor) {
-        if (tipoFlor == null || tipoFlor.isBlank()) return BigDecimal.ZERO;
-        return tipoFlorRepository.findFirstByDescripcionFlor(tipoFlor)
-                .map(TipoFlor::getPrecioUnidad)
-                .orElse(BigDecimal.ZERO);
+    private BigDecimal calcularPrecioUnitario(String tipoFlor, Integer cantidad) {
+        if (tipoFlor == null || tipoFlor.isBlank() || cantidad == null || cantidad <= 0) return BigDecimal.ZERO;
+        for (TipoFlor flor : tipoFlorRepository.findAll()) {
+            if (!tipoFlor.equals(flor.getDescripcionFlor())) continue;
+            var dto = tipoFlorService.obtenerPorId(flor.getId());
+            var tiers = dto.getPrecios() != null ? dto.getPrecios() : List.<flores.eternas.backend.dto.TipoFlorPrecioDTO>of();
+            var tier = tiers.stream()
+                    .filter(p -> p.getCantidad() != null && p.getCantidad() == cantidad)
+                    .findFirst()
+                    .orElse(null);
+            if (tier != null) {
+                return tier.getPrecio().divide(BigDecimal.valueOf(cantidad), 4, java.math.RoundingMode.HALF_UP);
+            }
+            if (tiers.isEmpty() && cantidad == 1 && flor.getPrecioUnidad() != null) {
+                return flor.getPrecioUnidad();
+            }
+        }
+        return BigDecimal.ZERO;
     }
 
     private String escapeJson(String value) {

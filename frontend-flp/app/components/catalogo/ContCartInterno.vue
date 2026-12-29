@@ -289,6 +289,7 @@ import { useCartStore } from '../../stores/cart.store'
 import { getDepartamentos, getCiudades } from '../../utils/colombia'
 import { localService } from '../../services/local.service'
 import type { Local } from '../../models/local.model'
+import { formatoPrecio } from '~/utils/formatters'
 
 const store = useCartStore()
 
@@ -442,10 +443,6 @@ async function continuarACheckout() {
 function handleSubmit() {
   if (!validarTodo()) return
   emit('realizarPedido')
-}
-
-function formatoPrecio(valor: number): string {
-  return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(valor)
 }
 
 function unidadCorta(unidad: string): string {

@@ -12,12 +12,15 @@ import flores.eternas.backend.model.CategoriaRamo;
 import flores.eternas.backend.model.ColorFlor;
 import flores.eternas.backend.model.Inventario;
 import flores.eternas.backend.model.TipoFlor;
+import flores.eternas.backend.model.TipoFlorPrecio;
 import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import flores.eternas.backend.repository.CategoriaObjetoRepository;
 import flores.eternas.backend.repository.CategoriaRamoRepository;
 import flores.eternas.backend.repository.ColorFlorRepository;
 import flores.eternas.backend.repository.InventarioRepository;
 import flores.eternas.backend.repository.TipoFlorRepository;
+import flores.eternas.backend.repository.TipoFlorPrecioRepository;
 
 @Component
 @Order(2)
@@ -28,18 +31,21 @@ public class DataInitializer implements CommandLineRunner {
     private final InventarioRepository inventarioRepository;
     private final CategoriaRamoRepository categoriaRamoRepository;
     private final CategoriaObjetoRepository categoriaObjetoRepository;
+    private final TipoFlorPrecioRepository tipoFlorPrecioRepository;
 
     public DataInitializer(
             TipoFlorRepository tipoFlorRepository,
             ColorFlorRepository colorFlorRepository,
             InventarioRepository inventarioRepository,
             CategoriaRamoRepository categoriaRamoRepository,
-            CategoriaObjetoRepository categoriaObjetoRepository) {
+            CategoriaObjetoRepository categoriaObjetoRepository,
+            TipoFlorPrecioRepository tipoFlorPrecioRepository) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
         this.inventarioRepository = inventarioRepository;
         this.categoriaRamoRepository = categoriaRamoRepository;
         this.categoriaObjetoRepository = categoriaObjetoRepository;
+        this.tipoFlorPrecioRepository = tipoFlorPrecioRepository;
     }
 
     @Override
@@ -59,7 +65,8 @@ public class DataInitializer implements CommandLineRunner {
             clavel.setDescripcionFlor("Clavel");
             clavel.setPrecioUnidad(new BigDecimal("3000"));
             clavel.setPorcentajePorMayor(new BigDecimal("0.10"));
-            tipoFlorRepository.save(clavel);
+            clavel = tipoFlorRepository.save(clavel);
+            agregarPrecioBase(clavel, clavel.getPrecioUnidad());
         }
 
         for (String nombreColor : List.of("Rosa", "Morado", "Naranja")) {
@@ -118,6 +125,18 @@ public class DataInitializer implements CommandLineRunner {
         item.setUnidadMedida(flores.eternas.backend.model.enums.UnidadMedida.UNIDAD);
         item.setEstado(estado);
         item.setCategoria(categoria);
+        item.setTipo(TipoInsumo.ADICION);
         return item;
+    }
+
+    private void agregarPrecioBase(TipoFlor flor, BigDecimal precio) {
+        if (precio == null || tipoFlorPrecioRepository.findByTipoFlorIdOrderByCantidadAsc(flor.getId()).size() > 0) {
+            return;
+        }
+        TipoFlorPrecio tier = new TipoFlorPrecio();
+        tier.setTipoFlor(flor);
+        tier.setCantidad(1);
+        tier.setPrecio(precio);
+        tipoFlorPrecioRepository.save(tier);
     }
 }

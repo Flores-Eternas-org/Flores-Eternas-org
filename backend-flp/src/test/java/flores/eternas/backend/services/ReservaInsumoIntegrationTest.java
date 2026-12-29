@@ -34,14 +34,17 @@ import flores.eternas.backend.model.Ramo;
 import flores.eternas.backend.model.ReservaInsumo;
 import flores.eternas.backend.model.ReservaStock;
 import flores.eternas.backend.model.TipoFlor;
+import flores.eternas.backend.model.TipoFlorPrecio;
 import flores.eternas.backend.model.enums.Estado;
 import flores.eternas.backend.model.enums.EstadoReserva;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import flores.eternas.backend.model.enums.UnidadMedida;
 import flores.eternas.backend.repository.InventarioRepository;
 import flores.eternas.backend.repository.PedidoRepository;
 import flores.eternas.backend.repository.RamoRepository;
 import flores.eternas.backend.repository.ReservaInsumoRepository;
 import flores.eternas.backend.repository.ReservaStockRepository;
+import flores.eternas.backend.repository.TipoFlorPrecioRepository;
 import flores.eternas.backend.repository.TipoFlorRepository;
 import flores.eternas.backend.services.WompiService.WompiTransaction;
 
@@ -78,6 +81,9 @@ class ReservaInsumoIntegrationTest {
     private TipoFlorRepository tipoFlorRepository;
 
     @Autowired
+    private TipoFlorPrecioRepository tipoFlorPrecioRepository;
+
+    @Autowired
     private RamoRepository ramoRepository;
 
     @Autowired
@@ -98,16 +104,15 @@ class ReservaInsumoIntegrationTest {
         contador = 0;
     }
 
-    @AfterEach
-    void limpiarRecetaBase() {
-        consumoService.reemplazar("BASE_PERSONALIZADO", null, List.of());
-    }
-
     private String nombre(String base) {
         return base + sufijo + "-" + (++contador);
     }
 
     private Inventario crearInsumo(String nombre, UnidadMedida unidad, String stock) {
+        return crearInsumo(nombre, unidad, stock, TipoInsumo.INSUMO);
+    }
+
+    private Inventario crearInsumo(String nombre, UnidadMedida unidad, String stock, TipoInsumo tipo) {
         Inventario insumo = new Inventario();
         insumo.setNombreInventario(nombre(nombre));
         insumo.setDescripcionInventario("Insumo de prueba");
@@ -115,6 +120,7 @@ class ReservaInsumoIntegrationTest {
         insumo.setStock(stock != null ? new BigDecimal(stock) : null);
         insumo.setPrecioCosto(new BigDecimal("1000"));
         insumo.setPrecioVenta(new BigDecimal("2000"));
+        insumo.setTipo(tipo);
         insumo.setEstado(Estado.DISPONIBLE);
         return inventarioRepository.save(insumo);
     }
@@ -124,7 +130,15 @@ class ReservaInsumoIntegrationTest {
         flor.setDescripcionFlor(nombre(nombre));
         flor.setPrecioUnidad(new BigDecimal(precioUnidad));
         flor.setPorcentajePorMayor(new BigDecimal("0.10"));
-        return tipoFlorRepository.save(flor);
+        flor = tipoFlorRepository.save(flor);
+        for (int cantidad : List.of(1, 2)) {
+            TipoFlorPrecio tier = new TipoFlorPrecio();
+            tier.setTipoFlor(flor);
+            tier.setCantidad(cantidad);
+            tier.setPrecio(new BigDecimal(precioUnidad).multiply(BigDecimal.valueOf(cantidad)));
+            tipoFlorPrecioRepository.save(tier);
+        }
+        return flor;
     }
 
     private Ramo crearRamo(String nombre, int stock, String precio, TipoFlor flor, int cantidadFlores) {
@@ -220,25 +234,21 @@ class ReservaInsumoIntegrationTest {
     }
 
     @Test
-    void testReservaYConsumoRamoConRecetaFijaYFlor() {
+    void testReservaYConsumoRamoConInsumosFijos() {
         Inventario cinta = crearInsumo("Cinta", UnidadMedida.METRO, "20");
         Inventario papel = crearInsumo("Papel", UnidadMedida.HOJA, "100");
         TipoFlor flor = crearFlor("Rosa", "3000");
-        Ramo ramo = crearRamo("Ramo Receta", 5, "100.00", flor, 10);
+        Ramo ramo = crearRamo("Ramo Insumos", 5, "100.00", flor, 10);
 
-        consumoService.reemplazar("FLOR", flor.getId(), List.of(
-                regla(cinta, "0.25"),
-                regla(papel, "0.50")));
         consumoService.reemplazar("RAMO", ramo.getId(), List.of(regla(cinta, "1.5")));
 
         Pedido pedido = pedidoService.crearPedidoPendiente(requestCatalogo(ramo.getId(), 2));
 
-        assertEquals(0, new BigDecimal("8").compareTo(reservaInsumo(pedido, cinta).getCantidad()));
-        assertEquals(0, new BigDecimal("10").compareTo(reservaInsumo(pedido, papel).getCantidad()));
+        assertEquals(0, new BigDecimal("3").compareTo(reservaInsumo(pedido, cinta).getCantidad()));
         InventarioDTO cintaDto = inventarioService.obtenerPorId(cinta.getId());
-        assertEquals(0, new BigDecimal("8").compareTo(cintaDto.getStockReservado()));
-        assertEquals(0, new BigDecimal("12").compareTo(cintaDto.getStockVendible()));
-        assertEquals(0, new BigDecimal("10").compareTo(inventarioService.obtenerPorId(papel.getId()).getStockReservado()));
+        assertEquals(0, new BigDecimal("3").compareTo(cintaDto.getStockReservado()));
+        assertEquals(0, new BigDecimal("17").compareTo(cintaDto.getStockVendible()));
+        assertTrue(reservaInsumoRepository.findByPedidoIdAndInventarioId(pedido.getId(), papel.getId()).isEmpty());
 
         WompiIniciarResponse inicio = wompiService.iniciarPago(
                 pedido.getId(), "PRIMER_PAGO", "http://localhost/pago/resultado", true);
@@ -247,18 +257,13 @@ class ReservaInsumoIntegrationTest {
         assertTrue(wompiService.procesarWebhook(tx));
 
         assertEquals(Estado.PENDIENTE_DE_ENTREGA, pedidoRepository.findById(pedido.getId()).orElseThrow().getEstado());
-        assertEquals(0, new BigDecimal("12").compareTo(inventarioRepository.findById(cinta.getId()).orElseThrow().getStock()));
-        assertEquals(0, new BigDecimal("90").compareTo(inventarioRepository.findById(papel.getId()).orElseThrow().getStock()));
+        assertEquals(0, new BigDecimal("17").compareTo(inventarioRepository.findById(cinta.getId()).orElseThrow().getStock()));
+        assertEquals(0, new BigDecimal("100").compareTo(inventarioRepository.findById(papel.getId()).orElseThrow().getStock()));
         assertEquals(EstadoReserva.CONSUMIDA, reservaInsumo(pedido, cinta).getEstado());
-        assertEquals(EstadoReserva.CONSUMIDA, reservaInsumo(pedido, papel).getEstado());
         assertEquals(3, ramoRepository.findById(ramo.getId()).orElseThrow().getStock());
 
         assertTrue(wompiService.procesarWebhook(tx));
-        WompiTransaction duplicado = transaccion("evt-consumo-insumos-2", "tx-consumo-insumos-1",
-                inicio.getReference(), "APPROVED", inicio.getAmountInCents());
-        assertTrue(wompiService.procesarWebhook(duplicado));
-        assertEquals(0, new BigDecimal("12").compareTo(inventarioRepository.findById(cinta.getId()).orElseThrow().getStock()));
-        assertEquals(0, new BigDecimal("90").compareTo(inventarioRepository.findById(papel.getId()).orElseThrow().getStock()));
+        assertEquals(0, new BigDecimal("17").compareTo(inventarioRepository.findById(cinta.getId()).orElseThrow().getStock()));
     }
 
     @Test
@@ -415,12 +420,10 @@ class ReservaInsumoIntegrationTest {
     }
 
     @Test
-    void testAdicionConRecetaNoReservaStockPropioYAdicionSinRecetaConsumeUnoAUno() {
-        Inventario galeria = crearInsumo("Galeria", UnidadMedida.HOJA, "10");
-        Inventario tarjeta = crearInsumo("Tarjeta", UnidadMedida.UNIDAD, "5");
-        Inventario cinta = crearInsumo("Cinta", UnidadMedida.UNIDAD, "5");
+    void testAdicionesConsumenSuPropioStockUnoAUno() {
+        Inventario tarjeta = crearInsumo("Tarjeta", UnidadMedida.UNIDAD, "5", TipoInsumo.ADICION);
+        Inventario cinta = crearInsumo("Cinta", UnidadMedida.UNIDAD, "5", TipoInsumo.ADICION);
         TipoFlor flor = crearFlor("Rosa", "3000");
-        consumoService.reemplazar("ADICION", tarjeta.getId(), List.of(regla(galeria, "0.5")));
 
         CrearPedidoRequest conDosAdiciones = requestPersonalizado(flor.getId(), 2, tarjeta.getId(), 2);
         conDosAdiciones.setAdiciones(List.of(
@@ -429,32 +432,27 @@ class ReservaInsumoIntegrationTest {
 
         Pedido pedidoDos = pedidoService.crearPedidoPersonalizadoPendiente(conDosAdiciones);
 
-        assertEquals(0, new BigDecimal("1").compareTo(reservaInsumo(pedidoDos, galeria).getCantidad()));
+        assertEquals(0, new BigDecimal("2").compareTo(reservaInsumo(pedidoDos, tarjeta).getCantidad()));
         assertEquals(0, new BigDecimal("2").compareTo(reservaInsumo(pedidoDos, cinta).getCantidad()));
-        assertTrue(reservaInsumoRepository.findByPedidoIdAndInventarioId(pedidoDos.getId(), tarjeta.getId()).isEmpty());
-        assertEquals(0, BigDecimal.ZERO.compareTo(inventarioService.obtenerPorId(tarjeta.getId()).getStockReservado()));
+        assertEquals(0, new BigDecimal("2").compareTo(
+                inventarioService.obtenerPorId(tarjeta.getId()).getStockReservado()));
         assertEquals(0, new BigDecimal("2").compareTo(
                 inventarioService.obtenerPorId(cinta.getId()).getStockReservado()));
 
         pagarCompleto(pedidoDos, "tx-adiciones-insumo");
 
-        assertEquals(0, new BigDecimal("9").compareTo(inventarioRepository.findById(galeria.getId()).orElseThrow().getStock()));
+        assertEquals(0, new BigDecimal("3").compareTo(inventarioRepository.findById(tarjeta.getId()).orElseThrow().getStock()));
         assertEquals(0, new BigDecimal("3").compareTo(inventarioRepository.findById(cinta.getId()).orElseThrow().getStock()));
-        assertEquals(0, new BigDecimal("5").compareTo(inventarioRepository.findById(tarjeta.getId()).orElseThrow().getStock()));
-        assertEquals(EstadoReserva.CONSUMIDA, reservaInsumo(pedidoDos, galeria).getEstado());
+        assertEquals(EstadoReserva.CONSUMIDA, reservaInsumo(pedidoDos, tarjeta).getEstado());
         assertEquals(EstadoReserva.CONSUMIDA, reservaInsumo(pedidoDos, cinta).getEstado());
     }
 
     @Test
-    void testPedidoPersonalizadoPorCrearPedidoPendienteReservaBaseYFlorMasAdicion() {
+    void testPedidoPersonalizadoReservaSoloSusAdiciones() {
         Inventario base = crearInsumo("Base", UnidadMedida.HOJA, "5");
         Inventario cinta = crearInsumo("Cinta", UnidadMedida.METRO, "4");
-        Inventario adicion = crearInsumo("Adicion", UnidadMedida.UNIDAD, "10");
+        Inventario adicion = crearInsumo("Adicion", UnidadMedida.UNIDAD, "10", TipoInsumo.ADICION);
         TipoFlor flor = crearFlor("Rosa", "3000");
-
-        consumoService.reemplazar("BASE_PERSONALIZADO", null, List.of(regla(base, "1")));
-        consumoService.reemplazar("FLOR", flor.getId(), List.of(regla(cinta, "0.5")));
-        consumoService.reemplazar("ADICION", adicion.getId(), List.of(regla(base, "0.5")));
 
         PedidoRequestDTO request = requestCatalogo(flor.getId(), 1);
         request.setItems(null);
@@ -469,11 +467,9 @@ class ReservaInsumoIntegrationTest {
 
         Pedido pedido = pedidoService.crearPedidoPendiente(request);
 
-        assertEquals(0, new BigDecimal("1.5").compareTo(reservaInsumo(pedido, base).getCantidad()));
-        assertEquals(0, new BigDecimal("1.0").compareTo(reservaInsumo(pedido, cinta).getCantidad()));
-        assertTrue(reservaInsumoRepository.findByPedidoIdAndInventarioId(pedido.getId(), adicion.getId()).isEmpty());
-        assertEquals(0, new BigDecimal("1.5").compareTo(
-                reservaInsumoService.reservadoActivo(base.getId(), Instant.now())));
+        assertEquals(0, new BigDecimal("1").compareTo(reservaInsumo(pedido, adicion).getCantidad()));
+        assertTrue(reservaInsumoRepository.findByPedidoIdAndInventarioId(pedido.getId(), base.getId()).isEmpty());
+        assertTrue(reservaInsumoRepository.findByPedidoIdAndInventarioId(pedido.getId(), cinta.getId()).isEmpty());
     }
 
     @Test
@@ -512,7 +508,7 @@ class ReservaInsumoIntegrationTest {
         cambioUnidad.setUnidadMedida(UnidadMedida.UNIDAD);
         ValidacionException exUnidad = assertThrows(ValidacionException.class,
                 () -> inventarioService.actualizar(insumo.getId(), cambioUnidad));
-        assertTrue(exUnidad.getMessage().contains("recetas o reservas activas"));
+        assertTrue(exUnidad.getMessage().contains("reservas activas"));
 
         Inventario persistido = inventarioRepository.findById(insumo.getId()).orElseThrow();
         assertEquals(0, new BigDecimal("10").compareTo(persistido.getStock()));

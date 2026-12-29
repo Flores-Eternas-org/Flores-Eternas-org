@@ -112,6 +112,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { pedidoService } from '~/services/pedido.service'
 import type { EstadoPago } from '~/models/pedido.model'
+import { formatoPrecio } from '~/utils/formatters'
 
 const route = useRoute()
 const router = useRouter()
@@ -211,9 +212,6 @@ function volverAlInicio() {
   router.push('/')
 }
 
-function formatoPrecio(valor: number): string {
-  return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(valor ?? 0)
-}
 
 onMounted(() => {
   pedidoId.value = resolverPedidoId()

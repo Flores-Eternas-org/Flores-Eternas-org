@@ -22,6 +22,7 @@ public class DataSeeder implements CommandLineRunner {
     private final UsuarioRepository usuarioRepository;
     private final LocalRepository localRepository;
     private final PasswordEncoder passwordEncoder;
+    private final TipoFlorPrecioRepository tipoFlorPrecioRepository;
 
     public DataSeeder(CategoriaRamoRepository categoriaRamoRepository,
                       TipoFlorRepository tipoFlorRepository,
@@ -29,7 +30,8 @@ public class DataSeeder implements CommandLineRunner {
                       RamoRepository ramoRepository,
                       UsuarioRepository usuarioRepository,
                       LocalRepository localRepository,
-                      PasswordEncoder passwordEncoder) {
+                      PasswordEncoder passwordEncoder,
+                      TipoFlorPrecioRepository tipoFlorPrecioRepository) {
         this.categoriaRamoRepository = categoriaRamoRepository;
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
@@ -37,6 +39,7 @@ public class DataSeeder implements CommandLineRunner {
         this.usuarioRepository = usuarioRepository;
         this.localRepository = localRepository;
         this.passwordEncoder = passwordEncoder;
+        this.tipoFlorPrecioRepository = tipoFlorPrecioRepository;
     }
 
     @Override
@@ -80,25 +83,29 @@ public class DataSeeder implements CommandLineRunner {
         rosa.setDescripcionFlor("Rosa");
         rosa.setPrecioUnidad(new BigDecimal("5000"));
         rosa.setPorcentajePorMayor(new BigDecimal("10"));
-        tipoFlorRepository.save(rosa);
+        rosa = tipoFlorRepository.save(rosa);
+        agregarPrecioBase(rosa, rosa.getPrecioUnidad());
 
         TipoFlor girasol = new TipoFlor();
         girasol.setDescripcionFlor("Girasol");
         girasol.setPrecioUnidad(new BigDecimal("4000"));
         girasol.setPorcentajePorMayor(new BigDecimal("10"));
-        tipoFlorRepository.save(girasol);
+        girasol = tipoFlorRepository.save(girasol);
+        agregarPrecioBase(girasol, girasol.getPrecioUnidad());
 
         TipoFlor tulipan = new TipoFlor();
         tulipan.setDescripcionFlor("Tulipán");
         tulipan.setPrecioUnidad(new BigDecimal("6000"));
         tulipan.setPorcentajePorMayor(new BigDecimal("15"));
-        tipoFlorRepository.save(tulipan);
+        tulipan = tipoFlorRepository.save(tulipan);
+        agregarPrecioBase(tulipan, tulipan.getPrecioUnidad());
 
         TipoFlor lirio = new TipoFlor();
         lirio.setDescripcionFlor("Lirio");
         lirio.setPrecioUnidad(new BigDecimal("5000"));
         lirio.setPorcentajePorMayor(new BigDecimal("10"));
-        tipoFlorRepository.save(lirio);
+        lirio = tipoFlorRepository.save(lirio);
+        agregarPrecioBase(lirio, lirio.getPrecioUnidad());
 
         ColorFlor rojo = new ColorFlor();
         rojo.setDescripcionColor("Rojo");
@@ -194,5 +201,16 @@ public class DataSeeder implements CommandLineRunner {
         ramo4.setDetallesRamo(List.of(detalle4));
 
         ramoRepository.save(ramo4);
+    }
+
+    private void agregarPrecioBase(TipoFlor flor, BigDecimal precio) {
+        if (precio == null || tipoFlorPrecioRepository.findByTipoFlorIdOrderByCantidadAsc(flor.getId()).size() > 0) {
+            return;
+        }
+        TipoFlorPrecio tier = new TipoFlorPrecio();
+        tier.setTipoFlor(flor);
+        tier.setCantidad(1);
+        tier.setPrecio(precio);
+        tipoFlorPrecioRepository.save(tier);
     }
 }

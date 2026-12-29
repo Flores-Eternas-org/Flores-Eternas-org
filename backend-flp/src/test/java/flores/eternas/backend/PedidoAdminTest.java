@@ -18,9 +18,11 @@ import flores.eternas.backend.model.ColorFlor;
 import flores.eternas.backend.model.Inventario;
 import flores.eternas.backend.model.Pedido;
 import flores.eternas.backend.model.TipoFlor;
+import flores.eternas.backend.model.TipoFlorPrecio;
 import flores.eternas.backend.model.enums.Estado;
 import flores.eternas.backend.repository.ColorFlorRepository;
 import flores.eternas.backend.repository.InventarioRepository;
+import flores.eternas.backend.repository.TipoFlorPrecioRepository;
 import flores.eternas.backend.repository.TipoFlorRepository;
 import flores.eternas.backend.services.PedidoService;
 
@@ -42,6 +44,9 @@ class PedidoAdminTest {
     @Autowired
     private InventarioRepository inventarioRepository;
 
+    @Autowired
+    private TipoFlorPrecioRepository tipoFlorPrecioRepository;
+
     private TipoFlor rosa;
     private ColorFlor rojo;
     private Inventario corona;
@@ -53,6 +58,11 @@ class PedidoAdminTest {
         rosa.setPrecioUnidad(new BigDecimal("2.50"));
         rosa.setPorcentajePorMayor(new BigDecimal("0.10"));
         rosa = tipoFlorRepository.save(rosa);
+        TipoFlorPrecio tier = new TipoFlorPrecio();
+        tier.setTipoFlor(rosa);
+        tier.setCantidad(3);
+        tier.setPrecio(new BigDecimal("7.50"));
+        tipoFlorPrecioRepository.save(tier);
 
         rojo = new ColorFlor();
         rojo.setDescripcionColor("Rojo");

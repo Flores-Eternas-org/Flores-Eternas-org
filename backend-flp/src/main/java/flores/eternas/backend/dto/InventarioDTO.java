@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 import flores.eternas.backend.model.enums.Estado;
 import flores.eternas.backend.model.enums.UnidadMedida;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -24,4 +25,6 @@ public class InventarioDTO {
     private BigDecimal stockVendible;
     private boolean disponibleEfectivo;
     private Estado estado;
+    private TipoInsumo tipo;
 }
+

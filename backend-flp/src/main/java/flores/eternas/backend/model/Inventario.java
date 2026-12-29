@@ -2,6 +2,7 @@ package flores.eternas.backend.model;
 
 import flores.eternas.backend.model.enums.Estado;
 import flores.eternas.backend.model.enums.UnidadMedida;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -46,9 +47,14 @@ public class Inventario extends AbstractEntity {
     private UnidadMedida unidadMedida = UnidadMedida.UNIDAD;
 
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private TipoInsumo tipo = TipoInsumo.INSUMO;
+
+    @Enumerated(EnumType.STRING)
     private Estado estado;
 
     @ManyToOne(fetch = jakarta.persistence.FetchType.LAZY)
     @JoinColumn(name = "id_categoria")
     private CategoriaObjeto categoria;
 }
+

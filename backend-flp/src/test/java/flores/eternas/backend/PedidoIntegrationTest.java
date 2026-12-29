@@ -26,11 +26,14 @@ import flores.eternas.backend.model.Inventario;
 import flores.eternas.backend.model.Pedido;
 import flores.eternas.backend.model.Ramo;
 import flores.eternas.backend.model.TipoFlor;
+import flores.eternas.backend.model.TipoFlorPrecio;
 import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.model.enums.TipoInsumo;
 import flores.eternas.backend.repository.CategoriaRamoRepository;
 import flores.eternas.backend.repository.ColorFlorRepository;
 import flores.eternas.backend.repository.InventarioRepository;
 import flores.eternas.backend.repository.RamoRepository;
+import flores.eternas.backend.repository.TipoFlorPrecioRepository;
 import flores.eternas.backend.repository.TipoFlorRepository;
 import flores.eternas.backend.services.PedidoService;
 
@@ -56,11 +59,22 @@ class PedidoIntegrationTest {
     @Autowired
     private RamoRepository ramoRepository;
 
+    @Autowired
+    private TipoFlorPrecioRepository tipoFlorPrecioRepository;
+
     private TipoFlor rosa;
     private ColorFlor rojo;
     private Inventario corona;
     private CategoriaRamo categoria;
     private Ramo ramo;
+
+    private void guardarPrecio(TipoFlor flor, int cantidad, String precio) {
+        TipoFlorPrecio tier = new TipoFlorPrecio();
+        tier.setTipoFlor(flor);
+        tier.setCantidad(cantidad);
+        tier.setPrecio(new BigDecimal(precio));
+        tipoFlorPrecioRepository.save(tier);
+    }
 
     @BeforeEach
     void setUp() {
@@ -69,6 +83,8 @@ class PedidoIntegrationTest {
         rosa.setPrecioUnidad(new BigDecimal("2.50"));
         rosa.setPorcentajePorMayor(new BigDecimal("0.10"));
         rosa = tipoFlorRepository.save(rosa);
+        guardarPrecio(rosa, 3, "7.50");
+        guardarPrecio(rosa, 5, "12.50");
 
         rojo = new ColorFlor();
         rojo.setDescripcionColor("Rojo");
@@ -79,6 +95,8 @@ class PedidoIntegrationTest {
         corona.setDescripcionInventario("Corona decorativa");
         corona.setStock(new BigDecimal("20"));
         corona.setPrecioCosto(new BigDecimal("5.00"));
+        corona.setPrecioVenta(new BigDecimal("5.00"));
+        corona.setTipo(TipoInsumo.ADICION);
         corona.setEstado(Estado.DISPONIBLE);
         corona = inventarioRepository.save(corona);
 

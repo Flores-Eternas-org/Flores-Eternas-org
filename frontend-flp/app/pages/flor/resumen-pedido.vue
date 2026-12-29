@@ -2,16 +2,6 @@
     <div class="w-full">
       <h2 class="text-[#7A4E2D] text-2xl font-radley mb-8 text-center">Resumen de tu ramo personalizado</h2>
 
-      <div class="mb-8 max-w-md mx-auto">
-        <DashboardIA
-          :imagen-url="store.imagenUrl"
-          :imagen-generada="store.imagenGenerada"
-          :generando="generando"
-          :error-generacion="errorGeneracion"
-          @generar="generarImagenIA"
-        />
-      </div>
-
     <div class="bg-white rounded-2xl shadow-lg p-8 w-full max-w-lg mx-auto">
       <div class="space-y-4 mb-6">
         <div v-for="(item, idx) in store.floresSeleccionadas" :key="idx"
@@ -27,7 +17,7 @@
             </div>
           </div>
           <p class="text-[#7A4E2D] font-lora">
-            ${{ (store.precioFlor(item.tipoFlor, item.cantidad) * item.cantidad).toFixed(2) }}
+            ${{ formatoPrecio(store.precioFlor(item.tipoFlor, item.cantidad)) }}
           </p>
         </div>
       </div>
@@ -38,25 +28,25 @@
           class="flex justify-between text-[#7A4E2D]"
         >
           <span>{{ adicion.nombre }} x{{ adicion.cantidad }}</span>
-          <span class="font-lora">${{ (store.precioAdicion(adicion) * adicion.cantidad).toFixed(2) }}</span>
+          <span class="font-lora">${{ formatoPrecio(store.precioAdicion(adicion) * adicion.cantidad) }}</span>
         </div>
       </div>
 
       <div class="border-t border-[#FFEDE3] pt-4 mb-6">
             <div class="flex justify-between text-lg font-lora text-[#7A4E2D]">
               <span>Total</span>
-              <span>${{ totalGeneral.toFixed(2) }}</span>
+              <span>${{ formatoPrecio(totalGeneral) }}</span>
             </div>
             <div class="mt-3">
               <label class="block text-sm text-[#7A4E2D] font-medium mb-2">Tipo de pago</label>
               <div class="flex flex-col sm:flex-row gap-4">
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input type="radio" v-model="pagoCompleto" :value="false" class="accent-[#7A4E2D]" />
-                  <span class="text-sm text-[#7A4E2D]">Pagar 50% inicial (${{ (totalGeneral * 0.5).toFixed(2) }})</span>
+                  <span class="text-sm text-[#7A4E2D]">Pagar 50% inicial (${{ formatoPrecio(totalGeneral * 0.5) }})</span>
                 </label>
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input type="radio" v-model="pagoCompleto" :value="true" class="accent-[#7A4E2D]" />
-                  <span class="text-sm text-[#7A4E2D]">Pagar 100% (${{ totalGeneral.toFixed(2) }})</span>
+                  <span class="text-sm text-[#7A4E2D]">Pagar 100% (${{ formatoPrecio(totalGeneral) }})</span>
                 </label>
               </div>
             </div>
@@ -121,7 +111,7 @@
             <div>
               <label class="block text-sm text-[#7A4E2D] font-medium mb-1">Fecha de entrega</label>
               <input v-model="form.fechaEntrega" type="date" :min="minFechaStr" class="w-full border-2 border-[#FFEDE3] rounded-lg px-3 py-2 text-sm text-[#7A4E2D] focus:outline-none focus:border-[#7A4E2D]" />
-              <p class="text-xs text-gray-400 mt-1">* La fecha de entrega debe ser al menos 5 días hábiles después de hoy</p>
+              <p class="text-xs text-red-600 font-medium mt-1">* La fecha de entrega debe ser al menos 5 días hábiles después de hoy</p>
             </div>
           </div>
 
@@ -143,7 +133,7 @@
 
           <div class="flex flex-col sm:flex-row gap-4 justify-center mt-8">
             <button
-              @click="router.push('/flor/seleccion-apartados')"
+              @click="router.push('/flor/SeleccionFlor')"
               class="bg-[#FFEDE3] text-[#7A4E2D] font-radley px-6 py-3 rounded-full hover:bg-[#FFDCC8] transition"
             >
               Volver
@@ -180,8 +170,8 @@ function sumarDiasHabiles(desde, dias) {
 const minFechaStr = computed(() => sumarDiasHabiles(new Date(), 5))
 import { useRamoPersonalizadoStore } from '~/stores/ramoPersonalizado'
 import { apiClient, ApiError } from '~/services/api-client'
-import { geminiApi } from '~/services/gemini.service'
 import { etiquetaUnidad } from '~/models/inventario.model'
+import { formatoPrecio } from '~/utils/formatters'
 import { useToast } from '~/composables/useToast'
 
 const store = useRamoPersonalizadoStore()
@@ -213,8 +203,6 @@ const pagoCompleto = ref(false)
 const pagando = ref(false)
 const errorMsg = ref('')
 const showError = ref(false)
-const generando = ref(false)
-const errorGeneracion = ref('')
 
 const departamentos = getDepartamentos()
 const locales = ref([])
@@ -241,7 +229,7 @@ const formValido = computed(() =>
 )
 
 const subtotalFlores = computed(() =>
-  store.floresSeleccionadas.reduce((sum, f) => sum + store.precioFlor(f.tipoFlor, f.cantidad) * f.cantidad, 0)
+  store.floresSeleccionadas.reduce((sum, f) => sum + store.precioFlor(f.tipoFlor, f.cantidad), 0)
 )
 
 const totalAdiciones = computed(() =>
@@ -325,30 +313,6 @@ const filtrarNombre = (event) => {
   const input = event.target
   input.value = input.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')
   form.nombre = input.value
-}
-
-async function generarImagenIA() {
-  if (generando.value || store.imagenGenerada) return
-  generando.value = true
-  errorGeneracion.value = ''
-
-  const flores = store.floresSeleccionadas.map(f =>
-    `${f.cantidad}x ${f.tipoFlor.descripcionFlor}${f.colorFlor ? ' color ' + f.colorFlor.descripcionColor : ''}`
-  ).join(', ')
-  const adiciones = store.adiciones.map(a =>
-    `${a.cantidad}x ${a.nombre}`
-  ).join(', ')
-
-  const prompt = `Fotografía profesional de catálogo de un ramo de flores eternas artesanal hecho a mano con cinta de satén brillante y listón de raso. Compuesto por: ${flores}.${adiciones ? ` Accesorios incluidos: ${adiciones}.` : ''} El ramo tiene envoltorio elegante en capas de papel coreano plisado con un gran moño de cinta satinada. Iluminación suave de estudio, brillo sutil del tejido de satén, composición limpia de boutique floral, alta resolución.`
-
-  try {
-    const res = await geminiApi.generarImagen(prompt, store.sesionToken)
-    store.imagenUrl = res.imageUrl
-  } catch (e) {
-    errorGeneracion.value = e instanceof Error ? e.message : 'Error al generar la imagen'
-  } finally {
-    generando.value = false
-  }
 }
 
 function formatearConflictos(detalles) {

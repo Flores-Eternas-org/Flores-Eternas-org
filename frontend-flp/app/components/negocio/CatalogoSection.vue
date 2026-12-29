@@ -50,6 +50,7 @@
               v-model.number="store.ramoFormPrecio"
               type="number"
               min="0"
+              step="1"
               @wheel.prevent
               :class="campoInvalido('precio')"
               placeholder="0"
@@ -94,9 +95,9 @@
 
           <div>
             <label class="block text-sm text-text-primary font-medium mb-1">Adiciones opcionales</label>
-            <div v-if="store.insumos.length" class="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+            <div v-if="store.insumosAdicion.length" class="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
               <label
-                v-for="insumo in store.insumos"
+                v-for="insumo in store.insumosAdicion"
                 :key="insumo.id"
                 class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border-soft bg-bg-input text-xs text-text-primary cursor-pointer"
                 :class="insumo.disponibleEfectivo === false ? 'opacity-60' : ''"
@@ -106,28 +107,19 @@
                 <span class="text-text-primary/50">${{ formatoPrecio(insumo.precioVenta ?? insumo.precioCosto) }}</span>
               </label>
             </div>
-            <p v-else class="text-xs text-text-primary/50">No hay insumos en inventario.</p>
+            <p v-else class="text-xs text-text-primary/50">No hay insumos de tipo Adición en inventario.</p>
           </div>
 
           <div class="p-4 rounded-xl bg-bg-card/60 border border-border-soft/60">
-            <label class="block text-sm text-text-primary font-medium mb-1">Insumos fijos del ramo</label>
+            <label class="block text-sm text-text-primary font-medium mb-1">Insumos usados en este ramo</label>
             <p class="text-xs text-text-primary/60 mb-2">
-              Insumos que consume cada ramo de catálogo al venderse (además de las flores).
+              Selecciona los insumos que se gastan al hacer este ramo y la cantidad usada.
             </p>
-            <RecetaConsumoEditor
-              v-model="store.ramoFormConsumos"
-              :insumos="store.insumos"
+            <InsumosRamoEditor
+              v-model="store.ramoFormInsumos"
+              :insumos="store.insumosInsumo"
               :disabled="store.ramoLoading"
             />
-            <div v-if="consumoEstimado.length > 0" class="mt-3 pt-3 border-t border-border-soft/60">
-              <p class="text-xs font-medium text-text-primary/80 mb-1">Consumo estimado por ramo</p>
-              <ul class="text-xs text-text-primary/70 space-y-0.5">
-                <li v-for="c in consumoEstimado" :key="c.nombre" class="flex justify-between gap-2">
-                  <span>{{ c.nombre }}</span>
-                  <span>{{ c.cantidad }} {{ c.unidad }}</span>
-                </li>
-              </ul>
-            </div>
           </div>
 
           <div>
@@ -390,10 +382,9 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useNegocioStore } from '../../stores/negocio.store'
 import type { RamoResponse } from '../../models/ramo.model'
 import LineaDetalle from '~/components/negocio/LineaDetalle.vue'
-import RecetaConsumoEditor from '~/components/negocio/RecetaConsumoEditor.vue'
+import InsumosRamoEditor from '~/components/negocio/InsumosRamoEditor.vue'
 import { useToast } from '~/composables/useToast'
 import { formatoPrecio } from '~/utils/formatters'
-import { etiquetaUnidad } from '~/models/inventario.model'
 
 const store = useNegocioStore()
 const toast = useToast()
@@ -403,35 +394,6 @@ const modalEliminar = ref<RamoResponse | null>(null)
 onMounted(() => {
   if (store.insumos.length === 0) store.cargarInsumos()
   if (store.consumos.length === 0) store.cargarConsumos()
-})
-
-const consumoEstimado = computed(() => {
-  const totales = new Map<number, number>()
-  for (const regla of store.ramoFormConsumos) {
-    if (regla.inventarioInsumoId != null && regla.cantidad != null && regla.cantidad > 0) {
-      totales.set(regla.inventarioInsumoId, (totales.get(regla.inventarioInsumoId) ?? 0) + regla.cantidad)
-    }
-  }
-  const flores = new Map<number, number>()
-  for (const detalle of store.ramoFormDetalles) {
-    if (detalle.idTipoFlor != null && detalle.cantidad > 0) {
-      flores.set(detalle.idTipoFlor, (flores.get(detalle.idTipoFlor) ?? 0) + detalle.cantidad)
-    }
-  }
-  for (const regla of store.consumos) {
-    if (regla.tipoFlorId == null) continue
-    const cantidadFlor = flores.get(regla.tipoFlorId)
-    if (!cantidadFlor) continue
-    totales.set(regla.inventarioInsumoId, (totales.get(regla.inventarioInsumoId) ?? 0) + regla.cantidad * cantidadFlor)
-  }
-  return Array.from(totales.entries()).map(([id, cantidad]) => {
-    const insumo = store.insumos.find(i => i.id === id)
-    return {
-      nombre: insumo?.nombre ?? `Insumo #${id}`,
-      cantidad: Number(cantidad.toFixed(3)),
-      unidad: etiquetaUnidad(insumo?.unidadMedida),
-    }
-  })
 })
 
 watch(() => store.ramoEditandoId, () => {

@@ -82,6 +82,7 @@
 import { ref, watch, nextTick } from 'vue'
 import { catalogoService } from '../../services/catalogo.service'
 import type { RamoResumen } from '../../models/catalogo.model'
+import { formatoPrecio } from '~/utils/formatters'
 
 const abierto = defineModel<boolean>('abierto', { default: false })
 const inputRef = ref<HTMLInputElement | null>(null)
@@ -126,15 +127,11 @@ watch(query, (val) => {
 function seleccionar(r: RamoResumen) {
   if (!(r.disponibleEfectivo ?? r.disponible)) return
   cerrar()
-  navigateTo('/')
+  navigateTo(`/producto/${r.id}`)
 }
 
 function cerrar() {
   abierto.value = false
-}
-
-function formatoPrecio(valor: number): string {
-  return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(valor)
 }
 </script>
 

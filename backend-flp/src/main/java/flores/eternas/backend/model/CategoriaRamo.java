@@ -20,4 +20,8 @@ public class CategoriaRamo extends AbstractEntity {
 
     @Column(name = "descripcion_categoria_ramo")
     private String descripcionCategoriaRamo;
+
+    @Column(name = "color", length = 20)
+    private String color;
 }
+
