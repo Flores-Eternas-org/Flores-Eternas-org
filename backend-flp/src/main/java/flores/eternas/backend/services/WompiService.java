@@ -42,6 +42,7 @@ public class WompiService {
     private final PedidoRepository pedidoRepository;
     private final EventoWompiRepository eventoWompiRepository;
     private final ReservaStockService reservaStockService;
+    private final ReservaInsumoService reservaInsumoService;
     private final EmailService emailService;
 
     private final String publicKey;
@@ -65,6 +66,7 @@ public class WompiService {
     public WompiService(PedidoRepository pedidoRepository,
                         EventoWompiRepository eventoWompiRepository,
                         ReservaStockService reservaStockService,
+                        ReservaInsumoService reservaInsumoService,
                         EmailService emailService,
                         @Value("${WOMPI_PUBLIC_KEY:}") String publicKey,
                         @Value("${WOMPI_INTEGRITY_SECRET:}") String integritySecret,
@@ -74,6 +76,7 @@ public class WompiService {
         this.pedidoRepository = pedidoRepository;
         this.eventoWompiRepository = eventoWompiRepository;
         this.reservaStockService = reservaStockService;
+        this.reservaInsumoService = reservaInsumoService;
         this.emailService = emailService;
         this.publicKey = publicKey;
         this.integritySecret = integritySecret;
@@ -431,8 +434,10 @@ public class WompiService {
 
             if (pagoCompleto) {
                 reservaStockService.consumirReservasPedido(pedido.getId());
+                reservaInsumoService.consumirReservasPedido(pedido.getId());
             } else {
                 reservaStockService.renovarReservasActivasPedido(pedido.getId());
+                reservaInsumoService.renovarReservasActivasPedido(pedido.getId());
             }
 
             enviarEmailPagoRecibido(pedido);
@@ -442,7 +447,9 @@ public class WompiService {
             pedidoRepository.save(pedido);
 
             if ("DECLINED".equals(status) || "VOIDED".equals(status) || "ERROR".equals(status)) {
-                reservaStockService.liberarReservasPedido(pedido.getId(), "Pago rechazado o anulado (" + status + ")");
+                String motivo = "Pago rechazado o anulado (" + status + ")";
+                reservaStockService.liberarReservasPedido(pedido.getId(), motivo);
+                reservaInsumoService.liberarReservasPedido(pedido.getId(), motivo);
             }
         }
 

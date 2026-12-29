@@ -179,8 +179,8 @@ class ReservaStockIntegrationTest {
 
         assertEquals(1, ex.getDetalles().size());
         assertEquals(ramo.getId(), ex.getDetalles().get(0).getRamoId());
-        assertEquals(2, ex.getDetalles().get(0).getSolicitado());
-        assertEquals(1, ex.getDetalles().get(0).getDisponible());
+        assertEquals(2, ex.getDetalles().get(0).getSolicitado().intValue());
+        assertEquals(1, ex.getDetalles().get(0).getDisponible().intValue());
         assertEquals(pedidosAntes, pedidoRepository.count());
         assertEquals(2L, reservaStockService.reservadoActivo(ramo.getId(), Instant.now()));
 

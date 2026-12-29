@@ -10,6 +10,7 @@ import flores.eternas.backend.exception.StockInsuficienteException;
 import flores.eternas.backend.exception.ValidacionException;
 import flores.eternas.backend.model.Pedido;
 import flores.eternas.backend.services.PedidoService;
+import flores.eternas.backend.services.ReservaInsumoService;
 import flores.eternas.backend.services.ReservaStockService;
 import flores.eternas.backend.services.WompiService;
 import jakarta.persistence.EntityNotFoundException;
@@ -37,14 +38,17 @@ public class WompiController {
     private final WompiService wompiService;
     private final PedidoService pedidoService;
     private final ReservaStockService reservaStockService;
+    private final ReservaInsumoService reservaInsumoService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public WompiController(WompiService wompiService,
                            PedidoService pedidoService,
-                           ReservaStockService reservaStockService) {
+                           ReservaStockService reservaStockService,
+                           ReservaInsumoService reservaInsumoService) {
         this.wompiService = wompiService;
         this.pedidoService = pedidoService;
         this.reservaStockService = reservaStockService;
+        this.reservaInsumoService = reservaInsumoService;
     }
 
     /**
@@ -60,6 +64,8 @@ public class WompiController {
             WompiIniciarResponse response = wompiService.iniciarPago(
                     pedido.getId(), "PRIMER_PAGO", request.getResponseUrl(), request.isPagoCompleto());
             return ResponseEntity.ok(response);
+        } catch (StockInsuficienteException e) {
+            return respuestaStockInsuficiente(e);
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", mensajeSeguro(e)));
         }
@@ -186,6 +192,7 @@ public class WompiController {
         }
         try {
             reservaStockService.liberarReservasPedido(pedido.getId(), "Creación de pago fallida");
+            reservaInsumoService.liberarReservasPedido(pedido.getId(), "Creación de pago fallida");
         } catch (Exception ex) {
             log.error("No se pudieron liberar las reservas del pedido {}; el job de vencimiento lo hará", pedido.getId(), ex);
         }

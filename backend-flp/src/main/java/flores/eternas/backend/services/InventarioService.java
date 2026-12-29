@@ -26,10 +26,14 @@ public class InventarioService {
 
     private final InventarioRepository repository;
     private final ConsumoEstandarService consumoEstandarService;
+    private final ReservaInsumoService reservaInsumoService;
 
-    public InventarioService(InventarioRepository repository, ConsumoEstandarService consumoEstandarService) {
+    public InventarioService(InventarioRepository repository,
+                             ConsumoEstandarService consumoEstandarService,
+                             ReservaInsumoService reservaInsumoService) {
         this.repository = repository;
         this.consumoEstandarService = consumoEstandarService;
+        this.reservaInsumoService = reservaInsumoService;
     }
 
     @Transactional(readOnly = true)
@@ -74,8 +78,11 @@ public class InventarioService {
         UnidadMedida unidad = dto.getUnidadMedida() != null ? dto.getUnidadMedida() : unidadActual;
         validarDTO(dto, unidad);
 
-        if (unidad != unidadActual && consumoEstandarService.tieneRecetasActivas(id)) {
-            throw new ValidacionException("No se puede cambiar la unidad de medida: el insumo tiene recetas activas");
+        if (unidad != unidadActual
+                && (consumoEstandarService.tieneRecetasActivas(id)
+                    || reservaInsumoService.tieneReservasActivas(id))) {
+            throw new ValidacionException(
+                    "No se puede cambiar la unidad de medida: el insumo tiene recetas o reservas activas");
         }
 
         BigDecimal reservado = stockReservado(entity);
@@ -92,6 +99,8 @@ public class InventarioService {
         entity.setUnidadMedida(unidad);
         if (dto.getEstado() != null) {
             entity.setEstado(dto.getEstado());
+        } else if (entity.getEstado() == null) {
+            entity.setEstado(Estado.DISPONIBLE);
         }
 
         Inventario guardado = repository.save(entity);
@@ -131,7 +140,10 @@ public class InventarioService {
     }
 
     private BigDecimal stockReservado(Inventario inventario) {
-        return BigDecimal.ZERO;
+        if (inventario.getId() == null) {
+            return BigDecimal.ZERO;
+        }
+        return reservaInsumoService.reservadoActivo(inventario.getId(), java.time.Instant.now());
     }
 
     private void validarDTO(InventarioDTO dto, UnidadMedida unidad) {

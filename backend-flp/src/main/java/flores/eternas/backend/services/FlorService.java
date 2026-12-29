@@ -69,7 +69,9 @@ public class FlorService {
             if (insumo == null || insumo.getEstado() != Estado.DISPONIBLE) {
                 return false;
             }
-            if (insumo.getStock() != null && insumo.getStock().compareTo(req.getValue()) < 0) {
+            InventarioDTO insumoDto = inventarioService.toDTO(insumo);
+            if (insumoDto.getStockVendible() != null
+                    && insumoDto.getStockVendible().compareTo(req.getValue()) < 0) {
                 return false;
             }
         }

@@ -42,6 +42,8 @@ public class PedidoService {
     private final PersonaRepository personaRepository;
     private final EmailService emailService;
     private final ReservaStockService reservaStockService;
+    private final ReservaInsumoService reservaInsumoService;
+    private final ConsumoEstandarService consumoEstandarService;
 
     @Value("${frontend.url}")
     private String frontendUrl;
@@ -57,7 +59,9 @@ public class PedidoService {
             DetallePedidoRepository detallePedidoRepository,
             PersonaRepository personaRepository,
             EmailService emailService,
-            ReservaStockService reservaStockService) {
+            ReservaStockService reservaStockService,
+            ReservaInsumoService reservaInsumoService,
+            ConsumoEstandarService consumoEstandarService) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
         this.inventarioRepository = inventarioRepository;
@@ -69,6 +73,8 @@ public class PedidoService {
         this.personaRepository = personaRepository;
         this.emailService = emailService;
         this.reservaStockService = reservaStockService;
+        this.reservaInsumoService = reservaInsumoService;
+        this.consumoEstandarService = consumoEstandarService;
     }
 
     @Transactional(readOnly = true)
@@ -85,6 +91,8 @@ public class PedidoService {
 
         BigDecimal precioTotalFlores = BigDecimal.ZERO;
         BigDecimal precioAdiciones = BigDecimal.ZERO;
+        Map<Long, Integer> cantidadesPorTipoFlor = new LinkedHashMap<>();
+        Map<Long, Integer> cantidadesPorAdicion = new LinkedHashMap<>();
 
         StringBuilder adicionesJson = new StringBuilder();
         if (request.getAdiciones() != null && !request.getAdiciones().isEmpty()) {
@@ -93,6 +101,7 @@ public class PedidoService {
                 var adicionReq = request.getAdiciones().get(i);
                 Inventario inventario = inventarioRepository.findById(adicionReq.getInventarioId())
                         .orElseThrow(() -> new RuntimeException("Adicion no encontrada"));
+                cantidadesPorAdicion.merge(inventario.getId(), adicionReq.getCantidad(), Integer::sum);
 
                 BigDecimal subtotal = inventario.getPrecioCosto()
                         .multiply(BigDecimal.valueOf(adicionReq.getCantidad()));
@@ -111,6 +120,7 @@ public class PedidoService {
         for (CrearPedidoRequest.ItemFlorRequest florReq : request.getFlores()) {
             TipoFlor tipoFlor = tipoFlorRepository.findById(florReq.getTipoFlorId())
                     .orElseThrow(() -> new RuntimeException("Tipo de flor no encontrado: " + florReq.getTipoFlorId()));
+            cantidadesPorTipoFlor.merge(tipoFlor.getId(), florReq.getCantidad(), Integer::sum);
 
             BigDecimal subtotal = tipoFlor.getPrecioUnidad()
                     .multiply(BigDecimal.valueOf(florReq.getCantidad()));
@@ -192,6 +202,10 @@ public class PedidoService {
             detallePedidoRepository.save(detallePedido);
         }
 
+        Map<Long, BigDecimal> consumoInsumos = consumoEstandarService.calcularConsumoPersonalizado(
+                cantidadesPorTipoFlor, cantidadesPorAdicion, 1);
+        reservaInsumoService.reservarParaPedido(pedido.getId(), consumoInsumos);
+
         return pedido;
     }
 
@@ -247,6 +261,7 @@ public class PedidoService {
         BigDecimal total = BigDecimal.ZERO;
         List<DetallePedido> detalles = new ArrayList<>();
         Map<Long, Integer> cantidadesPorRamo = new LinkedHashMap<>();
+        Map<Long, BigDecimal> consumoInsumos = new LinkedHashMap<>();
 
         if (request.getItems() != null) {
             for (PedidoRequestDTO.ItemPedidoDTO itemReq : request.getItems()) {
@@ -262,6 +277,9 @@ public class PedidoService {
                 BigDecimal subtotal = ramo.getPrecioRamo().multiply(BigDecimal.valueOf(itemReq.getCantidad()));
                 total = total.add(subtotal);
                 cantidadesPorRamo.merge(ramo.getId(), itemReq.getCantidad(), Integer::sum);
+                consumoEstandarService.calcularConsumoRamo(ramo.getId(), itemReq.getCantidad())
+                        .forEach((insumoId, cantidadInsumo) ->
+                                consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
 
                 DetallePedido detalle = new DetallePedido();
                 detalle.setRamo(ramo);
@@ -293,6 +311,24 @@ public class PedidoService {
                 }
                 adicionesJson.append("]");
             }
+
+            Map<Long, Integer> cantidadesPorTipoFlor = new LinkedHashMap<>();
+            Map<Long, Integer> cantidadesPorAdicion = new LinkedHashMap<>();
+            for (CrearPedidoRequest.ItemFlorRequest florReq : request.getFloresPersonalizadas()) {
+                if (florReq.getTipoFlorId() != null && florReq.getCantidad() != null) {
+                    cantidadesPorTipoFlor.merge(florReq.getTipoFlorId(), florReq.getCantidad(), Integer::sum);
+                }
+            }
+            if (request.getAdicionesPersonalizadas() != null) {
+                for (PedidoRequestDTO.AdicionRequest adicionReq : request.getAdicionesPersonalizadas()) {
+                    if (adicionReq.getInventarioId() != null && adicionReq.getCantidad() != null) {
+                        cantidadesPorAdicion.merge(adicionReq.getInventarioId(), adicionReq.getCantidad(), Integer::sum);
+                    }
+                }
+            }
+            consumoEstandarService.calcularConsumoPersonalizado(cantidadesPorTipoFlor, cantidadesPorAdicion, 1)
+                    .forEach((insumoId, cantidadInsumo) ->
+                            consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
 
             String adicionesStr = adicionesJson.length() > 0 ? adicionesJson.toString() : null;
             for (CrearPedidoRequest.ItemFlorRequest florReq : request.getFloresPersonalizadas()) {
@@ -343,6 +379,7 @@ public class PedidoService {
         if (!cantidadesPorRamo.isEmpty()) {
             reservaStockService.reservarParaPedido(pedido.getId(), cantidadesPorRamo);
         }
+        reservaInsumoService.reservarParaPedido(pedido.getId(), consumoInsumos);
 
         return pedido;
     }
@@ -371,6 +408,7 @@ public class PedidoService {
 
         if (estado == Estado.CANCELADO) {
             reservaStockService.liberarReservasPedido(pedido.getId(), "Pedido cancelado");
+            reservaInsumoService.liberarReservasPedido(pedido.getId(), "Pedido cancelado");
         }
 
         enviarNotificacionEstado(pedido, estado);
