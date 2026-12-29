@@ -26,29 +26,53 @@
 
   <template v-else-if="store.modoCheckout === 'cart'">
     <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-      <!-- Items predefinidos -->
-      <div v-for="item in store.items" :key="item.ramo.id" class="flex gap-3 items-center">
-        <div class="w-16 h-16 rounded-lg bg-bg-card flex items-center justify-center overflow-hidden flex-shrink-0">
-          <img v-if="item.ramo.foto" :src="item.ramo.foto" :alt="item.ramo.nombre" class="w-full h-full object-cover" />
-          <Icon v-else icon="mdi:flower-tulip-outline" class="text-2xl text-text-primary/30" />
-        </div>
-        <div class="flex-1 min-w-0">
-          <p class="text-sm font-medium text-text-primary truncate">{{ item.ramo.nombre }}</p>
-          <p class="text-xs text-text-primary/60">${{ formatoPrecio(item.ramo.precio) }} COP c/u</p>
-        </div>
-        <div class="flex items-center gap-2">
-          <button class="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-text-primary/60 hover:border-gray-400 transition-colors" @click="store.cambiarCantidad(item.ramo.id, -1)">
-            <Icon icon="mdi:minus" class="text-sm" />
-          </button>
-          <span class="w-6 text-center text-sm font-medium">{{ item.cantidad }}</span>
-          <button class="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-text-primary/60 hover:border-gray-400 transition-colors" @click="store.cambiarCantidad(item.ramo.id, 1)">
-            <Icon icon="mdi:plus" class="text-sm" />
-          </button>
-        </div>
-        <button class="text-text-primary/40 hover:text-red-500 transition-colors p-1" @click="store.eliminarItem(item.ramo.id)">
-          <Icon icon="mdi:delete-outline" class="text-lg" />
-        </button>
+      <div
+        v-if="cantidadConflictos > 0"
+        class="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700 flex items-start gap-2"
+      >
+        <Icon icon="mdi:alert-circle-outline" class="text-base flex-shrink-0 mt-0.5" />
+        <span>Algunos productos cambiaron de disponibilidad. Ajusta o elimina los ítems marcados para continuar.</span>
       </div>
+
+      <!-- Items predefinidos -->
+      <template v-for="item in store.items" :key="item.ramo.id">
+        <div
+          class="flex gap-3 items-center rounded-lg transition-colors"
+          :class="store.stockConflictos[item.ramo.id] ? 'bg-red-50 border border-red-200 px-2 py-2' : ''"
+        >
+          <div class="w-16 h-16 rounded-lg bg-bg-card flex items-center justify-center overflow-hidden flex-shrink-0">
+            <img v-if="item.ramo.foto" :src="item.ramo.foto" :alt="item.ramo.nombre" class="w-full h-full object-cover" />
+            <Icon v-else icon="mdi:flower-tulip-outline" class="text-2xl text-text-primary/30" />
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-medium text-text-primary truncate">{{ item.ramo.nombre }}</p>
+            <p class="text-xs text-text-primary/60">${{ formatoPrecio(item.ramo.precio) }} COP c/u</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button class="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-text-primary/60 hover:border-gray-400 transition-colors" @click="store.cambiarCantidad(item.ramo.id, -1)">
+              <Icon icon="mdi:minus" class="text-sm" />
+            </button>
+            <span class="w-6 text-center text-sm font-medium">{{ item.cantidad }}</span>
+            <button
+              class="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-text-primary/60 hover:border-gray-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              :disabled="item.ramo.stockVendible != null && item.cantidad >= item.ramo.stockVendible"
+              @click="store.cambiarCantidad(item.ramo.id, 1)"
+            >
+              <Icon icon="mdi:plus" class="text-sm" />
+            </button>
+          </div>
+          <button class="text-text-primary/40 hover:text-red-500 transition-colors p-1" @click="store.eliminarItem(item.ramo.id)">
+            <Icon icon="mdi:delete-outline" class="text-lg" />
+          </button>
+        </div>
+        <p
+          v-if="store.stockConflictos[item.ramo.id]"
+          class="text-xs text-red-600 flex items-center gap-1 -mt-2 px-2"
+        >
+          <Icon icon="mdi:alert-circle-outline" class="text-sm" />
+          Solicitaste {{ store.stockConflictos[item.ramo.id].solicitado }}, disponible: {{ store.stockConflictos[item.ramo.id].disponible }}.
+        </p>
+      </template>
 
       <!-- Items personalizados -->
       <div v-for="p in store.personalizados" :key="p.id" class="flex gap-3 items-center bg-bg-card/50 rounded-lg p-2">
@@ -70,14 +94,40 @@
         <span>Subtotal</span>
         <span>${{ formatoPrecio(store.subtotal) }} COP</span>
       </div>
-      <button class="w-full bg-btn-primary text-btn-primary-text px-4 py-3 rounded-full text-sm font-medium hover:opacity-90 transition-opacity" @click="store.modoCheckout = 'checkout'">
-        Continuar
+      <button
+        class="w-full bg-btn-primary text-btn-primary-text px-4 py-3 rounded-full text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+        :disabled="revalidando"
+        @click="continuarACheckout"
+      >
+        {{ revalidando ? 'Verificando disponibilidad...' : 'Continuar' }}
       </button>
     </div>
   </template>
 
   <template v-else>
     <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+      <div
+        v-if="cantidadConflictos > 0"
+        class="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700 space-y-2"
+      >
+        <div class="flex items-start gap-2">
+          <Icon icon="mdi:alert-circle-outline" class="text-base flex-shrink-0 mt-0.5" />
+          <span>Algunos productos ya no están disponibles en la cantidad solicitada.</span>
+        </div>
+        <ul class="space-y-1 pl-6 list-disc">
+          <li v-for="(conf, id) in store.stockConflictos" :key="id">
+            {{ conf.nombre || 'Producto' }}: solicitado {{ conf.solicitado }}, disponible {{ conf.disponible }}
+          </li>
+        </ul>
+        <button
+          type="button"
+          class="text-xs font-medium text-red-700 underline hover:opacity-80"
+          @click="store.modoCheckout = 'cart'"
+        >
+          Revisar carrito
+        </button>
+      </div>
+
       <!-- Resumen -->
       <div class="bg-gradient-to-r from-bg-card/60 to-transparent rounded-xl px-4 py-3 border border-border-soft/50">
         <p class="font-semibold text-text-primary text-base">Resumen del pedido</p>
@@ -243,6 +293,8 @@ const emit = defineEmits<{
 }>()
 
 const hoyStr = computed(() => new Date().toISOString().split('T')[0])
+const revalidando = ref(false)
+const cantidadConflictos = computed(() => Object.keys(store.stockConflictos).length)
 const fieldFocus = ref<string | null>(null)
 const fieldErrors = ref<Record<string, string>>({})
 const showError = ref(false)
@@ -365,6 +417,21 @@ function validarTodo(): boolean {
     }
   }
   return ok
+}
+
+/**
+ * Revalida el stock contra el backend antes de pasar al formulario de checkout.
+ * @author santiago
+ */
+async function continuarACheckout() {
+  revalidando.value = true
+  try {
+    const ok = await store.revalidarStock()
+    if (!ok) return
+    store.modoCheckout = 'checkout'
+  } finally {
+    revalidando.value = false
+  }
 }
 
 function handleSubmit() {

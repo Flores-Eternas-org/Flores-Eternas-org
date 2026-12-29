@@ -2,9 +2,22 @@ const TOKEN_KEY = 'flp_admin_token'
 
 const cache = new Map<string, { data: any; expiry: number }>()
 
+export type StockDetalle = {
+  ramoId: number
+  nombre: string
+  solicitado: number
+  disponible: number
+}
+
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public codigo?: string,
+    public detalles?: StockDetalle[],
+  ) {
     super(message)
+    this.name = 'ApiError'
   }
 }
 
@@ -51,19 +64,26 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       controller.signal.addEventListener('abort', () => {})
 
       if (!res.ok) {
+        let body: any = null
+        const text = await res.text().catch(() => '')
+        if (text) {
+          try {
+            body = JSON.parse(text)
+          } catch {
+            // La respuesta no es JSON; se usa el texto plano como mensaje.
+          }
+        }
         let msg = `Error ${res.status}`
-        try {
-          const data = await res.json()
-          msg = data.message || data.error || msg
-        } catch {
-          const text = await res.text().catch(() => '')
-          if (text) msg = text
+        if (body && typeof body === 'object') {
+          msg = body.message || body.mensaje || body.error || msg
+        } else if (text) {
+          msg = text
         }
         if (typeof window !== 'undefined') {
           const { useToast } = await import('~/composables/useToast')
           useToast().error(msg)
         }
-        throw new ApiError(res.status, msg)
+        throw new ApiError(res.status, msg, body?.codigo, body?.detalles)
       }
       if (res.status === 204) return undefined as T
       return res.json()
@@ -93,7 +113,6 @@ export const floresApi = {
   getTipos: () => getCached('tipos', 300000, () => apiClient.get<any[]>('/api/flores/tipos')),
   getColores: () => getCached('colores', 300000, () => apiClient.get<any[]>('/api/flores/colores')),
   getAdiciones: () => getCached('adiciones', 300000, () => apiClient.get<any[]>('/api/flores/adiciones')),
-  crearPedido: (data: any) => apiClient.post<any>('/api/pedidos/crear', data),
 }
 
 export const apiClient = {

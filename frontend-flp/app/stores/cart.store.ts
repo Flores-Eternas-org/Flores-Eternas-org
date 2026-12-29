@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { ItemCarrito, PedidoRequest, PedidoResponse, PersonalizadoCarrito } from '../models/pedido.model'
-import { pedidoService } from '../services/pedido.service'
+import type { ItemCarrito, PedidoResponse, PersonalizadoCarrito } from '../models/pedido.model'
+import { ramoService } from '../services/ramo.service'
 
 export const useCartStore = defineStore('cart', () => {
   const items = ref<ItemCarrito[]>([])
@@ -10,6 +10,7 @@ export const useCartStore = defineStore('cart', () => {
   const vista = ref<'sidebar' | 'overlay'>('sidebar')
   const cargando = ref(false)
   const respuestaPedido = ref<PedidoResponse | null>(null)
+  const stockConflictos = ref<Record<number, { solicitado: number; disponible: number; nombre?: string }>>({})
 
   /**
    * Formulario de checkout del carrito.
@@ -66,10 +67,11 @@ export const useCartStore = defineStore('cart', () => {
     abierto.value = false
   }
 
-  function agregarItem(ramo: { id: number; nombre: string; foto: string; precio: number }) {
+  function agregarItem(ramo: { id: number; nombre: string; foto: string; precio: number; stockVendible?: number | null; disponibleEfectivo?: boolean }) {
     const existente = items.value.find(i => i.ramo.id === ramo.id)
     if (existente) {
       existente.cantidad++
+      delete stockConflictos.value[ramo.id]
     } else {
       items.value.push({ ramo, cantidad: 1 })
     }
@@ -77,6 +79,55 @@ export const useCartStore = defineStore('cart', () => {
 
   function eliminarItem(idRamo: number) {
     items.value = items.value.filter(i => i.ramo.id !== idRamo)
+    delete stockConflictos.value[idRamo]
+  }
+
+  function registrarConflictos(detalles: Array<{ ramoId: number; nombre?: string; solicitado: number; disponible: number }>) {
+    const mapa: Record<number, { solicitado: number; disponible: number; nombre?: string }> = {}
+    for (const d of detalles) {
+      mapa[d.ramoId] = { solicitado: d.solicitado, disponible: d.disponible, nombre: d.nombre }
+      const item = items.value.find(i => i.ramo.id === d.ramoId)
+      if (item) {
+        item.ramo.stockVendible = d.disponible
+        item.ramo.disponibleEfectivo = d.disponible > 0
+      }
+    }
+    stockConflictos.value = mapa
+  }
+
+  function limpiarConflictos() {
+    stockConflictos.value = {}
+  }
+
+  /**
+   * Revalida contra el backend la disponibilidad actual de cada ramo del carrito
+   * antes de iniciar el pago. El backend vuelve a validar de forma atómica.
+   *
+   * @author santiago
+   */
+  async function revalidarStock(): Promise<boolean> {
+    if (items.value.length === 0) {
+      stockConflictos.value = {}
+      return true
+    }
+    const mapa: Record<number, { solicitado: number; disponible: number; nombre?: string }> = {}
+    await Promise.all(items.value.map(async (item) => {
+      try {
+        const ramo = await ramoService.obtener(item.ramo.id)
+        item.ramo.stockVendible = ramo.stockVendible
+        item.ramo.disponibleEfectivo = ramo.disponibleEfectivo ?? ramo.disponible
+        const disponible = ramo.disponibleEfectivo ?? ramo.disponible
+        if (!disponible) {
+          mapa[item.ramo.id] = { solicitado: item.cantidad, disponible: 0, nombre: item.ramo.nombre }
+        } else if (ramo.stockVendible != null && item.cantidad > ramo.stockVendible) {
+          mapa[item.ramo.id] = { solicitado: item.cantidad, disponible: ramo.stockVendible, nombre: item.ramo.nombre }
+        }
+      } catch {
+        // Si falla la revalidación previa, el backend seguirá validando al iniciar el pago.
+      }
+    }))
+    stockConflictos.value = mapa
+    return Object.keys(mapa).length === 0
   }
 
   function agregarPersonalizado(p: PersonalizadoCarrito) {
@@ -94,7 +145,16 @@ export const useCartStore = defineStore('cart', () => {
     if (nueva <= 0) {
       eliminarItem(idRamo)
     } else {
+      if (delta > 0 && item.ramo.stockVendible != null && nueva > item.ramo.stockVendible) {
+        stockConflictos.value[idRamo] = {
+          solicitado: nueva,
+          disponible: item.ramo.stockVendible,
+          nombre: item.ramo.nombre,
+        }
+        return
+      }
       item.cantidad = nueva
+      delete stockConflictos.value[idRamo]
     }
   }
 
@@ -102,40 +162,10 @@ export const useCartStore = defineStore('cart', () => {
     items.value = []
     personalizados.value = []
     respuestaPedido.value = null
+    stockConflictos.value = {}
     checkoutForm.value = { nombre: '', email: '', direccion: '', ciudad: '', region: '', fechaEntrega: '', cedula: '', telefono: '', modoEntrega: 'domicilio', localSeleccionadoId: null }
     errorMsg.value = ''
     modoCheckout.value = 'cart'
-  }
-
-  async function realizarPedido(data: PedidoRequest): Promise<PedidoResponse> {
-    cargando.value = true
-    try {
-      const body: PedidoRequest = {
-        ...data,
-        floresPersonalizadas: personalizados.value.length > 0
-          ? personalizados.value.flatMap(p => p.flores.map(f => ({
-              tipoFlorId: f.tipoFlorId,
-              colorFlorId: f.colorFlorId,
-              cantidad: f.cantidad,
-            })))
-          : undefined,
-        adicionesPersonalizadas: personalizados.value.length > 0
-          ? personalizados.value.flatMap(p => p.adiciones.map(a => ({
-              inventarioId: a.inventarioId,
-              cantidad: a.cantidad,
-            })))
-          : undefined,
-        cedulaCliente: checkoutForm.value.cedula || undefined,
-        telefonoCliente: checkoutForm.value.telefono || undefined,
-        ciudad: checkoutForm.value.ciudad || undefined,
-        region: checkoutForm.value.region || undefined,
-      }
-      const res = await pedidoService.crearPedido(body)
-      respuestaPedido.value = res
-      return res
-    } finally {
-      cargando.value = false
-    }
   }
 
   return {
@@ -145,6 +175,7 @@ export const useCartStore = defineStore('cart', () => {
     vista,
     cargando,
     respuestaPedido,
+    stockConflictos,
     checkoutForm,
     errorMsg,
     modoCheckout,
@@ -162,6 +193,8 @@ export const useCartStore = defineStore('cart', () => {
     agregarPersonalizado,
     eliminarPersonalizado,
     limpiarCarrito,
-    realizarPedido,
+    registrarConflictos,
+    limpiarConflictos,
+    revalidarStock,
   }
 })

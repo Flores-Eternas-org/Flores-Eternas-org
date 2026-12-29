@@ -31,7 +31,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { useCartStore } from '../../stores/cart.store'
 import ContCartInterno from './ContCartInterno.vue'
-import { apiClient } from '~/services/api-client'
+import { apiClient, ApiError } from '~/services/api-client'
 import { localService } from '~/services/local.service'
 import type { Local } from '~/models/local.model'
 
@@ -106,8 +106,15 @@ async function handleRealizarPedido() {
   }
   const datos = datosEntrega()
 
+  const stockOk = await store.revalidarStock()
+  if (!stockOk) {
+    store.modoCheckout = 'cart'
+    return
+  }
+
+  store.cargando = true
   try {
-    const res = await apiClient.post('/api/pagos/wompi/iniciar-rapido', {
+    const res = await apiClient.post<any>('/api/pagos/wompi/iniciar-rapido', {
       nombreCliente: f.nombre,
       emailCliente: f.email,
       direccionEntrega: datos.direccion,
@@ -122,6 +129,7 @@ async function handleRealizarPedido() {
       })),
       floresPersonalizadas: store.personalizados.length > 0
         ? store.personalizados.flatMap(p => p.flores.map(f2 => ({
+
           tipoFlorId: f2.tipoFlorId,
           colorFlorId: f2.colorFlorId,
           cantidad: f2.cantidad,
@@ -138,6 +146,10 @@ async function handleRealizarPedido() {
       responseUrl: window.location.origin + '/pago/resultado',
     })
 
+    if (res.pedidoId) {
+      sessionStorage.setItem('flp_pedido_pendiente', String(res.pedidoId))
+    }
+    const redirectUrl = res.redirectUrl || (window.location.origin + '/pago/resultado?pedidoId=' + res.pedidoId)
     if (res.signature) {
       store.limpiarCarrito()
       const formEl = document.createElement('form')
@@ -149,7 +161,7 @@ async function handleRealizarPedido() {
         ['amount-in-cents', String(res.amountInCents)],
         ['reference', res.reference],
         ['signature:integrity', res.signature],
-        ['redirect-url', res.redirectUrl || (window.location.origin + '/pago/resultado')],
+        ['redirect-url', redirectUrl],
         ['customer-data:email', f.email],
         ['customer-data:full-name', f.nombre],
         ['shipping-address:address-line-1', datos.direccion],
@@ -169,10 +181,19 @@ async function handleRealizarPedido() {
       document.body.appendChild(formEl)
       formEl.submit()
     } else {
-      window.location.href = '/pago/resultado?estado=APROBADO&ref=' + res.pedidoId
+      store.limpiarCarrito()
+      window.location.href = redirectUrl
     }
   } catch (e) {
-    store.errorMsg = e instanceof Error ? e.message : 'Error al procesar el pedido.'
+    if (e instanceof ApiError && e.status === 409 && e.codigo === 'STOCK_INSUFICIENTE' && e.detalles?.length) {
+      store.registrarConflictos(e.detalles)
+      store.errorMsg = e.message || 'Algunos ramos ya no están disponibles en la cantidad solicitada.'
+      store.modoCheckout = 'cart'
+    } else {
+      store.errorMsg = e instanceof Error ? e.message : 'Error al procesar el pedido.'
+    }
+  } finally {
+    store.cargando = false
   }
 }
 

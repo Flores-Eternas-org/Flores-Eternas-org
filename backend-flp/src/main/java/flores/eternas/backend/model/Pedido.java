@@ -75,4 +75,13 @@ public class Pedido extends AbstractEntity {
 
     @Column(name = "estado_transaccion")
     private String estadoTransaccion;
+
+    @Column(name = "requiere_revision")
+    private Boolean requiereRevision = false;
+
+    @Column(name = "nota_revision", length = 1000)
+    private String notaRevision;
+
+    @Column(name = "monto_esperado_centavos")
+    private Long montoEsperadoCentavos;
 }

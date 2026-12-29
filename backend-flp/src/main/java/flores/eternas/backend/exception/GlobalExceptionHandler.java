@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 
 import jakarta.persistence.EntityNotFoundException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 //Santiago Montenegro HU6
@@ -26,6 +27,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleValidacion(ValidacionException ex) {
         return ResponseEntity.badRequest()
                 .body(Map.of("message", ex.getMessage()));
+    }
+
+    /**
+     * Responde 409 con el detalle de ramos sin stock suficiente.
+     * @author santiago
+     */
+    @ExceptionHandler(StockInsuficienteException.class)
+    public ResponseEntity<Map<String, Object>> handleStockInsuficiente(StockInsuficienteException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("codigo", StockInsuficienteException.CODIGO);
+        body.put("mensaje", ex.getMessage());
+        body.put("detalles", ex.getDetalles());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 
     @ExceptionHandler(EntityNotFoundException.class)

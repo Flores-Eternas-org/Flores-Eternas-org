@@ -59,8 +59,14 @@
                     <p class="text-[15px] font-medium text-text-primary truncate">{{ r.nombre }}</p>
                     <p v-if="r.descripcionCorta" class="text-xs text-text-primary/50 truncate mt-0.5">{{ r.descripcionCorta }}</p>
                   </div>
-                  <div class="text-sm font-semibold text-text-primary flex-shrink-0">
-                    ${{ formatoPrecio(r.precio) }}
+                  <div class="text-right flex-shrink-0">
+                    <div class="text-sm font-semibold text-text-primary">
+                      ${{ formatoPrecio(r.precio) }}
+                    </div>
+                    <span
+                      v-if="!(r.disponibleEfectivo ?? r.disponible)"
+                      class="text-[11px] font-medium text-red-600"
+                    >Agotado</span>
                   </div>
                 </button>
               </div>
@@ -118,6 +124,7 @@ watch(query, (val) => {
 })
 
 function seleccionar(r: RamoResumen) {
+  if (!(r.disponibleEfectivo ?? r.disponible)) return
   cerrar()
   navigateTo('/')
 }

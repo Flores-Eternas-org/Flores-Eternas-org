@@ -17,12 +17,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -40,6 +41,7 @@ public class PedidoService {
     private final DetallePedidoRepository detallePedidoRepository;
     private final PersonaRepository personaRepository;
     private final EmailService emailService;
+    private final ReservaStockService reservaStockService;
 
     @Value("${frontend.url}")
     private String frontendUrl;
@@ -54,7 +56,8 @@ public class PedidoService {
             DetalleAnadidoRepository detalleAnadidoRepository,
             DetallePedidoRepository detallePedidoRepository,
             PersonaRepository personaRepository,
-            EmailService emailService) {
+            EmailService emailService,
+            ReservaStockService reservaStockService) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
         this.inventarioRepository = inventarioRepository;
@@ -65,126 +68,13 @@ public class PedidoService {
         this.detallePedidoRepository = detallePedidoRepository;
         this.personaRepository = personaRepository;
         this.emailService = emailService;
+        this.reservaStockService = reservaStockService;
     }
 
     @Transactional(readOnly = true)
     public List<PedidoResponseDTO> listarPedidos() {
         List<Pedido> pedidos = pedidoRepository.findAllByOrderByFechaCreacionDesc();
         return pedidos.stream().map(this::toResponseDTO).collect(java.util.stream.Collectors.toList());
-    }
-
-    @Transactional
-    public Pedido crearPedido(CrearPedidoRequest request) {
-        if (request.getFlores() == null || request.getFlores().isEmpty()) {
-            throw new ValidacionException("Debe incluir al menos una flor en el pedido.");
-        }
-
-        LocalDate hoy = LocalDate.now();
-        LocalDate fechaMinima = sumarDiasHabiles(hoy, 5);
-        if (request.getFechaEntrega() != null) {
-            try {
-                LocalDate fechaEntrega = LocalDate.parse(request.getFechaEntrega());
-                if (fechaEntrega.isBefore(fechaMinima)) {
-                    throw new ValidacionException("La fecha de entrega debe ser al menos 5 días hábiles después de hoy.");
-                }
-            } catch (Exception e) {
-                if (e instanceof ValidacionException) throw e;
-                throw new ValidacionException("Fecha de entrega inválida.");
-            }
-        } else {
-            request.setFechaEntrega(fechaMinima.toString());
-        }
-
-        BigDecimal precioTotalFlores = BigDecimal.ZERO;
-        BigDecimal precioAdiciones = BigDecimal.ZERO;
-
-        StringBuilder adicionesJson = new StringBuilder();
-        if (request.getAdiciones() != null && !request.getAdiciones().isEmpty()) {
-            adicionesJson.append("[");
-            for (int i = 0; i < request.getAdiciones().size(); i++) {
-                var adicionReq = request.getAdiciones().get(i);
-                Inventario inventario = inventarioRepository.findById(adicionReq.getInventarioId())
-                        .orElseThrow(() -> new RuntimeException("Adicion no encontrada"));
-
-                BigDecimal subtotal = inventario.getPrecioCosto()
-                        .multiply(BigDecimal.valueOf(adicionReq.getCantidad()));
-                precioAdiciones = precioAdiciones.add(subtotal);
-
-                if (i > 0) adicionesJson.append(",");
-                adicionesJson.append("{")
-                        .append("\"nombre\":\"").append(escapeJson(inventario.getNombreInventario())).append("\",")
-                        .append("\"cantidad\":").append(adicionReq.getCantidad()).append(",")
-                        .append("\"precio\":").append(inventario.getPrecioCosto())
-                        .append("}");
-            }
-            adicionesJson.append("]");
-        }
-
-        for (CrearPedidoRequest.ItemFlorRequest florReq : request.getFlores()) {
-            TipoFlor tipoFlor = tipoFlorRepository.findById(florReq.getTipoFlorId())
-                    .orElseThrow(() -> new RuntimeException("Tipo de flor no encontrado: " + florReq.getTipoFlorId()));
-
-            BigDecimal subtotal = tipoFlor.getPrecioUnidad()
-                    .multiply(BigDecimal.valueOf(florReq.getCantidad()));
-            precioTotalFlores = precioTotalFlores.add(subtotal);
-        }
-
-        BigDecimal total = precioTotalFlores.add(precioAdiciones);
-
-        Persona persona = null;
-        if (request.getCedula() != null && !request.getCedula().isBlank()) {
-            persona = personaRepository.findByCedula(request.getCedula()).orElse(null);
-            if (persona == null) {
-                persona = new Persona();
-                persona.setCedula(request.getCedula());
-                persona.setNombreCliente(request.getNombreCliente());
-                persona.setTelefono(normalizarTelefono(request.getTelefono()));
-                persona = personaRepository.save(persona);
-            } else {
-                if (request.getNombreCliente() != null) {
-                    persona.setNombreCliente(request.getNombreCliente());
-                }
-                if (request.getTelefono() != null) {
-                    persona.setTelefono(normalizarTelefono(request.getTelefono()));
-                }
-                persona = personaRepository.save(persona);
-            }
-        }
-
-        Pedido pedido = new Pedido();
-        pedido.setTotalPedido(total);
-        pedido.setDireccionEntrega(request.getDireccionEntrega());
-        LocalDate fechaEntrega = request.getFechaEntrega() != null
-            ? LocalDate.parse(request.getFechaEntrega())
-            : LocalDate.now().plusDays(5);
-        pedido.setFechaEntrega(fechaEntrega);
-        pedido.setEstado(Estado.EN_PREPARACION);
-        pedido.setFechaCreacion(LocalDateTime.now());
-        if (persona != null) {
-            pedido.setCliente(persona);
-        }
-        pedido = pedidoRepository.save(pedido);
-
-        for (CrearPedidoRequest.ItemFlorRequest florReq : request.getFlores()) {
-            TipoFlor tipoFlor = tipoFlorRepository.findById(florReq.getTipoFlorId())
-                    .orElseThrow(() -> new RuntimeException("Tipo de flor no encontrado: " + florReq.getTipoFlorId()));
-
-            ColorFlor colorFlor = null;
-            if (florReq.getColorFlorId() != null) {
-                colorFlor = colorFlorRepository.findById(florReq.getColorFlorId())
-                        .orElseThrow(() -> new RuntimeException("Color de flor no encontrado: " + florReq.getColorFlorId()));
-            }
-
-            DetallePedido detallePedido = new DetallePedido();
-            detallePedido.setPedido(pedido);
-            detallePedido.setTipoFlor(tipoFlor.getDescripcionFlor());
-            detallePedido.setColorFlor(colorFlor != null ? colorFlor.getDescripcionColor() : null);
-            detallePedido.setCantidadFlores(florReq.getCantidad());
-            detallePedido.setAdicionesJson(adicionesJson.length() > 0 ? adicionesJson.toString() : null);
-            detallePedidoRepository.save(detallePedido);
-        }
-
-        return pedido;
     }
 
     @Transactional
@@ -356,14 +246,22 @@ public class PedidoService {
 
         BigDecimal total = BigDecimal.ZERO;
         List<DetallePedido> detalles = new ArrayList<>();
+        Map<Long, Integer> cantidadesPorRamo = new LinkedHashMap<>();
 
         if (request.getItems() != null) {
             for (PedidoRequestDTO.ItemPedidoDTO itemReq : request.getItems()) {
+                if (itemReq == null || itemReq.getIdRamo() == null) {
+                    throw new ValidacionException("Cada ítem del pedido debe indicar un ramo válido.");
+                }
+                if (itemReq.getCantidad() == null || itemReq.getCantidad() <= 0) {
+                    throw new ValidacionException("La cantidad de cada ramo debe ser mayor a cero.");
+                }
                 Ramo ramo = ramoRepository.findById(itemReq.getIdRamo())
                         .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado: " + itemReq.getIdRamo()));
 
                 BigDecimal subtotal = ramo.getPrecioRamo().multiply(BigDecimal.valueOf(itemReq.getCantidad()));
                 total = total.add(subtotal);
+                cantidadesPorRamo.merge(ramo.getId(), itemReq.getCantidad(), Integer::sum);
 
                 DetallePedido detalle = new DetallePedido();
                 detalle.setRamo(ramo);
@@ -442,191 +340,11 @@ public class PedidoService {
             detallePedidoRepository.save(detalle);
         }
 
+        if (!cantidadesPorRamo.isEmpty()) {
+            reservaStockService.reservarParaPedido(pedido.getId(), cantidadesPorRamo);
+        }
+
         return pedido;
-    }
-
-    @Transactional
-    public PedidoResponseDTO crearPedido(PedidoRequestDTO request) {
-        LocalDate hoy = LocalDate.now();
-        boolean tienePersonalizados = request.getFloresPersonalizadas() != null && !request.getFloresPersonalizadas().isEmpty();
-
-        if (tienePersonalizados) {
-            LocalDate fechaMinima = sumarDiasHabiles(hoy, 5);
-            if (request.getFechaEntrega() == null || request.getFechaEntrega().isBefore(fechaMinima)) {
-                throw new ValidacionException("La fecha de entrega debe ser al menos 5 días hábiles después de hoy.");
-            }
-        } else {
-            if (request.getFechaEntrega() == null || request.getFechaEntrega().isBefore(hoy)) {
-                throw new ValidacionException("La fecha de entrega no puede ser anterior a hoy.");
-            }
-        }
-
-        Persona persona;
-
-        if (tienePersonalizados && request.getCedulaCliente() != null && !request.getCedulaCliente().isBlank()) {
-            persona = personaRepository.findByCedula(request.getCedulaCliente()).orElse(null);
-            if (persona == null) {
-                persona = new Persona();
-                persona.setCedula(request.getCedulaCliente());
-                persona.setNombreCliente(request.getNombreCliente());
-                persona.setTelefono(normalizarTelefono(request.getTelefonoCliente()));
-                persona = personaRepository.save(persona);
-            } else {
-                persona.setNombreCliente(request.getNombreCliente());
-                if (request.getTelefonoCliente() != null) {
-                    persona.setTelefono(normalizarTelefono(request.getTelefonoCliente()));
-                }
-                persona = personaRepository.save(persona);
-            }
-        } else {
-            persona = new Persona();
-            persona.setNombreCliente(request.getNombreCliente());
-            persona.setTelefono(null);
-            persona.setCedula(null);
-            persona.setFechaNacimiento(null);
-            persona = personaRepository.save(persona);
-        }
-
-        List<PedidoResponseDTO.ItemPedidoDTO> itemsResponse = new ArrayList<>();
-        BigDecimal total = BigDecimal.ZERO;
-
-        List<DetallePedido> detalles = new ArrayList<>();
-
-        // Procesar items predefinidos (ramos)
-        if (request.getItems() != null) {
-            for (PedidoRequestDTO.ItemPedidoDTO itemReq : request.getItems()) {
-                Ramo ramo = ramoRepository.findById(itemReq.getIdRamo())
-                        .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado: " + itemReq.getIdRamo()));
-
-                BigDecimal subtotal = ramo.getPrecioRamo().multiply(BigDecimal.valueOf(itemReq.getCantidad()));
-                total = total.add(subtotal);
-
-                DetallePedido detalle = new DetallePedido();
-                detalle.setRamo(ramo);
-                detalle.setCantidad(itemReq.getCantidad());
-                detalle.setPedido(null);
-                detalles.add(detalle);
-
-                PedidoResponseDTO.ItemPedidoDTO itemRes = new PedidoResponseDTO.ItemPedidoDTO();
-                itemRes.setNombreRamo(ramo.getNombreRamo());
-                itemRes.setCantidad(itemReq.getCantidad());
-                itemRes.setPrecioUnitario(ramo.getPrecioRamo());
-                itemsResponse.add(itemRes);
-            }
-        }
-
-        // Procesar flores personalizadas
-        StringBuilder adicionesJson = new StringBuilder();
-        if (tienePersonalizados) {
-            if (request.getAdicionesPersonalizadas() != null && !request.getAdicionesPersonalizadas().isEmpty()) {
-                adicionesJson.append("[");
-                for (int i = 0; i < request.getAdicionesPersonalizadas().size(); i++) {
-                    var adicionReq = request.getAdicionesPersonalizadas().get(i);
-                    Inventario inventario = inventarioRepository.findById(adicionReq.getInventarioId())
-                            .orElseThrow(() -> new RuntimeException("Adicion no encontrada"));
-
-                    BigDecimal subtotal = inventario.getPrecioCosto()
-                            .multiply(BigDecimal.valueOf(adicionReq.getCantidad()));
-                    total = total.add(subtotal);
-
-                    if (i > 0) adicionesJson.append(",");
-                    adicionesJson.append("{")
-                            .append("\"nombre\":\"").append(escapeJson(inventario.getNombreInventario())).append("\",")
-                            .append("\"cantidad\":").append(adicionReq.getCantidad()).append(",")
-                            .append("\"precio\":").append(inventario.getPrecioCosto())
-                            .append("}");
-                }
-                adicionesJson.append("]");
-            }
-
-            String adicionesStr = adicionesJson.length() > 0 ? adicionesJson.toString() : null;
-            for (CrearPedidoRequest.ItemFlorRequest florReq : request.getFloresPersonalizadas()) {
-                TipoFlor tipoFlor = tipoFlorRepository.findById(florReq.getTipoFlorId())
-                        .orElseThrow(() -> new RuntimeException("Tipo de flor no encontrado: " + florReq.getTipoFlorId()));
-
-                BigDecimal subtotal = tipoFlor.getPrecioUnidad()
-                        .multiply(BigDecimal.valueOf(florReq.getCantidad()));
-                total = total.add(subtotal);
-
-                ColorFlor colorFlor = null;
-                if (florReq.getColorFlorId() != null) {
-                    colorFlor = colorFlorRepository.findById(florReq.getColorFlorId())
-                            .orElseThrow(() -> new RuntimeException("Color de flor no encontrado: " + florReq.getColorFlorId()));
-                }
-
-                DetallePedido detalle = new DetallePedido();
-                detalle.setPedido(null);
-                detalle.setTipoFlor(tipoFlor.getDescripcionFlor());
-                detalle.setColorFlor(colorFlor != null ? colorFlor.getDescripcionColor() : null);
-                detalle.setCantidadFlores(florReq.getCantidad());
-                detalle.setAdicionesJson(adicionesStr);
-                detalles.add(detalle);
-            }
-        }
-
-        BigDecimal montoPagado;
-        String tipoPago = request.getTipoPago() != null ? request.getTipoPago() : "COMPLETO";
-        if ("PARCIAL".equalsIgnoreCase(tipoPago) && "PERSONALIZADO".equalsIgnoreCase(request.getTipoPedido())) {
-            montoPagado = total.multiply(BigDecimal.valueOf(0.5)).setScale(2, RoundingMode.HALF_UP);
-        } else {
-            montoPagado = total;
-        }
-
-        Pedido pedido = new Pedido();
-        pedido.setTotalPedido(total);
-        pedido.setDireccionEntrega(request.getDireccionEntrega());
-        pedido.setFechaEntrega(request.getFechaEntrega());
-        pedido.setFechaCreacion(LocalDateTime.now());
-        pedido.setCliente(persona);
-        pedido.setMetodoPago(null);
-        pedido.setMontoPagado(montoPagado);
-        pedido.setTipoPedido(request.getTipoPedido());
-        pedido.setEmailCliente(request.getEmailCliente());
-        pedido.setCiudad(request.getCiudad());
-        pedido.setRegion(request.getRegion());
-        pedido.setEstado(Estado.EN_PREPARACION);
-        pedido = pedidoRepository.save(pedido);
-
-        for (DetallePedido detalle : detalles) {
-            detalle.setPedido(pedido);
-            detallePedidoRepository.save(detalle);
-
-            if (detalle.getRamo() != null && detalle.getCantidad() != null) {
-                Ramo ramo = detalle.getRamo();
-                if (ramo.getStock() != null) {
-                    int nuevoStock = Math.max(0, ramo.getStock() - detalle.getCantidad());
-                    ramo.setStock(nuevoStock);
-                    if (nuevoStock <= 0) {
-                        ramo.setDisponible(false);
-                    }
-                    ramoRepository.save(ramo);
-                }
-            }
-        }
-
-        BigDecimal montoPendiente = total.subtract(montoPagado);
-
-        PedidoResponseDTO response = new PedidoResponseDTO();
-        response.setId(pedido.getId());
-        response.setTotal(total);
-        response.setMontoPagado(montoPagado);
-        response.setMontoPendiente(montoPendiente);
-        response.setEstado(pedido.getEstado().name());
-        response.setTipoPedido(request.getTipoPedido());
-        response.setFechaEntrega(request.getFechaEntrega());
-        response.setNombreCliente(persona.getNombreCliente());
-        response.setEmailCliente(request.getEmailCliente());
-        response.setCiudad(request.getCiudad());
-        response.setRegion(request.getRegion());
-        response.setItems(itemsResponse);
-
-        if (montoPendiente.compareTo(BigDecimal.ZERO) > 0) {
-            response.setMensaje("Pedido registrado. El 50% restante deberá pagarse antes de la entrega.");
-        } else {
-            response.setMensaje("Pedido confirmado. Pago completo recibido.");
-        }
-
-        return response;
     }
 
     @Transactional(readOnly = true)
@@ -650,6 +368,10 @@ public class PedidoService {
 
         pedido.setEstado(estado);
         pedido = pedidoRepository.save(pedido);
+
+        if (estado == Estado.CANCELADO) {
+            reservaStockService.liberarReservasPedido(pedido.getId(), "Pedido cancelado");
+        }
 
         enviarNotificacionEstado(pedido, estado);
 
@@ -723,6 +445,8 @@ public class PedidoService {
         dto.setCiudad(pedido.getCiudad());
         dto.setRegion(pedido.getRegion());
         dto.setPagoToken(pedido.getPagoToken());
+        dto.setRequiereRevision(Boolean.TRUE.equals(pedido.getRequiereRevision()));
+        dto.setNotaRevision(pedido.getNotaRevision());
         dto.setMensaje(null);
         dto.setItems(populateItems(pedido.getId()));
         return dto;

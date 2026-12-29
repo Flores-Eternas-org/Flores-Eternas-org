@@ -169,6 +169,17 @@ onMounted(async () => {
       </div>
 
       <template v-if="pedido">
+        <div
+          v-if="pedido.requiereRevision"
+          class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 flex items-start gap-3"
+        >
+          <Icon icon="mdi:alert-outline" class="text-xl flex-shrink-0 mt-0.5" />
+          <div>
+            <p class="font-medium">Este pedido requiere revisión</p>
+            <p class="text-xs mt-1">{{ pedido.notaRevision || 'Revisa la disponibilidad del stock y contacta o reembolsa al cliente.' }}</p>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
           <div class="space-y-3">
             <h2 class="text-lg font-medium text-text-primary border-b border-border-soft pb-2">

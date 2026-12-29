@@ -85,12 +85,16 @@
             <input
               type="number"
               min="0"
+              step="1"
               @wheel.prevent
               :value="store.ramoFormStock"
               @input="store.ramoFormStock = ($event.target as HTMLInputElement).value ? Number(($event.target as HTMLInputElement).value) : null"
               class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-btn-primary"
               placeholder="Sin control"
             />
+            <p v-if="store.esEdicionRamo" class="text-xs text-text-primary/60 mt-1">
+              {{ stockResumen }}
+            </p>
           </div>
 
           <div>
@@ -202,19 +206,27 @@
             <div class="text-xs text-text-primary/80 space-y-0.5">
               <div class="flex justify-between"><span class="text-text-primary/60">Precio</span><span class="font-medium">${{ formatoPrecio(ramo.precioRamo) }}</span></div>
               <div class="flex justify-between">
-                <span class="text-text-primary/60">Stock</span>
+                <span class="text-text-primary/60">Stock total</span>
                 <span><span v-if="ramo.stock != null">{{ ramo.stock }}</span><span v-else class="text-text-primary/40">∞</span></span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-text-primary/60">Reservado</span>
+                <span>{{ ramo.stockReservado ?? 0 }}</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-text-primary/60">Vendible</span>
+                <span><span v-if="ramo.stockVendible != null">{{ ramo.stockVendible }}</span><span v-else class="text-text-primary/40">∞</span></span>
               </div>
             </div>
             <div class="flex items-center justify-between">
               <span
-                v-if="ramo.stock != null && ramo.stock <= 0"
-                class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700"
-              >Agotado</span>
-              <span
-                v-else-if="ramo.disponible === false"
+                v-if="ramo.disponible === false"
                 class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500"
               >Inactivo</span>
+              <span
+                v-else-if="ramo.disponibleEfectivo === false || (ramo.stock != null && ramo.stock <= 0)"
+                class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700"
+              >Agotado</span>
               <span
                 v-else
                 class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700"
@@ -250,15 +262,17 @@
             <span class="text-sm font-medium text-text-primary flex-1 truncate min-w-0" :title="ramo.nombreRamo">{{ ramo.nombreRamo }}</span>
             <span class="text-xs text-text-primary/70 flex-shrink-0 hidden md:inline">{{ ramo.categoria?.descripcionCategoriaRamo || '—' }}</span>
             <span class="text-xs text-text-primary/80 flex-shrink-0">${{ formatoPrecio(ramo.precioRamo) }}</span>
-            <span class="text-xs text-text-primary/60 flex-shrink-0 hidden sm:inline"><span v-if="ramo.stock != null">{{ ramo.stock }}</span><span v-else>∞</span></span>
+            <span class="text-xs text-text-primary/60 flex-shrink-0 hidden lg:inline">
+              Total {{ ramo.stock != null ? ramo.stock : '∞' }} · Reservado {{ ramo.stockReservado ?? 0 }} · Vendible {{ ramo.stockVendible != null ? ramo.stockVendible : '∞' }}
+            </span>
             <span
-              v-if="ramo.stock != null && ramo.stock <= 0"
-              class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 flex-shrink-0"
-            >Agotado</span>
-            <span
-              v-else-if="ramo.disponible === false"
+              v-if="ramo.disponible === false"
               class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500 flex-shrink-0"
             >Inactivo</span>
+            <span
+              v-else-if="ramo.disponibleEfectivo === false || (ramo.stock != null && ramo.stock <= 0)"
+              class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 flex-shrink-0"
+            >Agotado</span>
             <span
               v-else
               class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 flex-shrink-0"
@@ -363,12 +377,30 @@ const camposInvalidos = computed(() => {
   return map
 })
 
+const stockVendibleForm = computed(() => {
+  if (store.ramoFormStock === null) return null
+  return Math.max(0, store.ramoFormStock - store.ramoFormStockReservado)
+})
+
+const stockResumen = computed(() => {
+  const total = store.ramoFormStock === null ? 'Ilimitado' : String(store.ramoFormStock)
+  const vendible = store.ramoFormStock === null ? 'Ilimitado' : String(stockVendibleForm.value)
+  return `Stock total: ${total} · Reservado: ${store.ramoFormStockReservado} · Vendible: ${vendible}`
+})
+
 const erroresValidacion = computed(() => {
   const errores: string[] = []
   if (camposInvalidos.value.nombre) errores.push('Falta el nombre del ramo')
   if (camposInvalidos.value.precio) errores.push('El precio debe ser mayor a 0')
   if (camposInvalidos.value.categoria) errores.push('Selecciona una categoría')
   if (camposInvalidos.value.detalles) errores.push('Agrega al menos una flor con tipo, color y cantidad')
+  if (store.ramoFormStock !== null) {
+    if (!Number.isInteger(store.ramoFormStock) || store.ramoFormStock < 0) {
+      errores.push('El stock debe ser un número entero mayor o igual a 0, o quedar vacío para stock ilimitado')
+    } else if (store.ramoFormStock < store.ramoFormStockReservado) {
+      errores.push(`El stock total no puede ser menor que las unidades reservadas activas (${store.ramoFormStockReservado}). Stock total: ${store.ramoFormStock}, reservado: ${store.ramoFormStockReservado}, vendible: 0.`)
+    }
+  }
   return errores
 })
 

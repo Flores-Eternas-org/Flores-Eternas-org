@@ -1,10 +1,15 @@
 package flores.eternas.backend.services;
 
+import flores.eternas.backend.dto.EstadoPagoDTO;
 import flores.eternas.backend.dto.WompiIniciarResponse;
+import flores.eternas.backend.exception.ValidacionException;
+import flores.eternas.backend.model.EventoWompi;
 import flores.eternas.backend.model.Pedido;
 import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.repository.EventoWompiRepository;
 import flores.eternas.backend.repository.PedidoRepository;
 import jakarta.annotation.PostConstruct;
+import jakarta.persistence.EntityNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,14 +18,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Servicio de integración con Wompi Web Checkout.
- * Genera referencias de pago, firmas de integridad y procesa webhooks.
+ * Genera referencias de pago, firmas de integridad y procesa webhooks de forma idempotente.
  * @author demonicp
  */
 @Service
@@ -28,8 +37,11 @@ public class WompiService {
 
     private static final Logger log = LoggerFactory.getLogger(WompiService.class);
     private static final String CURRENCY = "COP";
+    private static final Set<String> ESTADOS_WOMPI_VALIDOS = Set.of("APPROVED", "DECLINED", "VOIDED", "ERROR", "PENDING");
 
     private final PedidoRepository pedidoRepository;
+    private final EventoWompiRepository eventoWompiRepository;
+    private final ReservaStockService reservaStockService;
     private final EmailService emailService;
 
     private final String publicKey;
@@ -40,6 +52,8 @@ public class WompiService {
 
     /**
      * @param pedidoRepository repositorio de pedidos
+     * @param eventoWompiRepository repositorio de eventos Wompi procesados
+     * @param reservaStockService servicio de reservas de stock
      * @param emailService servicio de email para notificaciones
      * @param publicKey      llave pública de Wompi (WOMPI_PUBLIC_KEY)
      * @param integritySecret secreto de integridad de Wompi (WOMPI_INTEGRITY_SECRET)
@@ -49,6 +63,8 @@ public class WompiService {
      * @author demonicp
      */
     public WompiService(PedidoRepository pedidoRepository,
+                        EventoWompiRepository eventoWompiRepository,
+                        ReservaStockService reservaStockService,
                         EmailService emailService,
                         @Value("${WOMPI_PUBLIC_KEY:}") String publicKey,
                         @Value("${WOMPI_INTEGRITY_SECRET:}") String integritySecret,
@@ -56,6 +72,8 @@ public class WompiService {
                         @Value("${WOMPI_EVENTS_KEY:}") String eventsKey,
                         @Value("${WOMPI_URL:https://sandbox.wompi.co/v1}") String wompiUrl) {
         this.pedidoRepository = pedidoRepository;
+        this.eventoWompiRepository = eventoWompiRepository;
+        this.reservaStockService = reservaStockService;
         this.emailService = emailService;
         this.publicKey = publicKey;
         this.integritySecret = integritySecret;
@@ -106,7 +124,7 @@ public class WompiService {
         try {
             String raw = reference + amountInCents + CURRENCY + integritySecret;
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(raw.getBytes("UTF-8"));
+            byte[] hash = md.digest(raw.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder();
             for (byte b : hash) {
                 hex.append(String.format("%02x", b));
@@ -152,14 +170,24 @@ public class WompiService {
      */
     @Transactional
     public WompiIniciarResponse iniciarPago(Long pedidoId, String tipoPago, String responseUrl, boolean pagoCompleto) {
-        Pedido pedido = pedidoRepository.findById(pedidoId)
-                .orElseThrow(() -> new RuntimeException("Pedido no encontrado: " + pedidoId));
+        Pedido pedido = pedidoRepository.findByIdForUpdate(pedidoId)
+                .orElseThrow(() -> new EntityNotFoundException("Pedido no encontrado: " + pedidoId));
+
+        if (pedido.getEstado() == Estado.CANCELADO) {
+            throw new ValidacionException("No se puede iniciar el pago de un pedido cancelado.");
+        }
+        BigDecimal total = pedido.getTotalPedido() != null ? pedido.getTotalPedido() : BigDecimal.ZERO;
+        BigDecimal pagado = pedido.getMontoPagado() != null ? pedido.getMontoPagado() : BigDecimal.ZERO;
+        if (total.signum() > 0 && pagado.compareTo(total) >= 0) {
+            throw new ValidacionException("El pedido ya fue pagado completamente.");
+        }
 
         String reference = generarReferencia(pedidoId, tipoPago);
         Long amountInCents = calcularMontoEnCentavos(pedido, tipoPago, pagoCompleto);
 
         pedido.setReferenciaTransaccion(reference);
         pedido.setEstadoTransaccion("PENDIENTE");
+        pedido.setMontoEsperadoCentavos(amountInCents);
         pedidoRepository.save(pedido);
 
         WompiIniciarResponse response = new WompiIniciarResponse();
@@ -167,7 +195,7 @@ public class WompiService {
         response.setReference(reference);
         response.setCurrency(CURRENCY);
         response.setAmountInCents(amountInCents);
-        response.setRedirectUrl(responseUrl != null ? responseUrl : "/pago/resultado");
+        response.setRedirectUrl(agregarParametro(responseUrl, "pedidoId", String.valueOf(pedidoId)));
 
         if (hayCredencialesWompi()) {
             response.setPublicKey(publicKey);
@@ -181,6 +209,47 @@ public class WompiService {
     }
 
     /**
+     * Consulta el estado real del pago de un pedido.
+     * @param pedidoId ID del pedido
+     * @return estado de pago sin datos sensibles del cliente
+     * @author santiago
+     */
+    @Transactional(readOnly = true)
+    public EstadoPagoDTO obtenerEstadoPago(Long pedidoId) {
+        Pedido pedido = pedidoRepository.findById(pedidoId)
+                .orElseThrow(() -> new EntityNotFoundException("Pedido no encontrado: " + pedidoId));
+        return toEstadoPagoDTO(pedido);
+    }
+
+    /**
+     * Consulta el estado real del pago de un pedido por token público.
+     * @param token token de pago del pedido
+     * @return estado de pago sin datos sensibles del cliente
+     * @author santiago
+     */
+    @Transactional(readOnly = true)
+    public EstadoPagoDTO obtenerEstadoPagoPorToken(String token) {
+        Pedido pedido = pedidoRepository.findByPagoToken(token)
+                .orElseThrow(() -> new EntityNotFoundException("Pedido no encontrado para el token"));
+        return toEstadoPagoDTO(pedido);
+    }
+
+    private EstadoPagoDTO toEstadoPagoDTO(Pedido pedido) {
+        EstadoPagoDTO dto = new EstadoPagoDTO();
+        dto.setPedidoId(pedido.getId());
+        dto.setEstado(pedido.getEstado() != null ? pedido.getEstado().name() : null);
+        dto.setEstadoTransaccion(pedido.getEstadoTransaccion());
+        BigDecimal total = pedido.getTotalPedido() != null ? pedido.getTotalPedido() : BigDecimal.ZERO;
+        BigDecimal pagado = pedido.getMontoPagado() != null ? pedido.getMontoPagado() : BigDecimal.ZERO;
+        dto.setTotal(total);
+        dto.setMontoPagado(pagado);
+        dto.setMontoPendiente(total.subtract(pagado).max(BigDecimal.ZERO));
+        dto.setRequiereRevision(Boolean.TRUE.equals(pedido.getRequiereRevision()));
+        dto.setNotaRevision(pedido.getNotaRevision());
+        return dto;
+    }
+
+    /**
      * Verifica la firma del webhook de Wompi según su documentación oficial.
      * Fórmula: SHA256(valores de signature.properties concatenados en orden
      * + campo timestamp del evento + secreto de eventos WOMPI_EVENTS_KEY).
@@ -190,6 +259,9 @@ public class WompiService {
      */
     public boolean validarFirmaWebhook(Map<String, Object> payload) {
         try {
+            if (payload == null) {
+                return false;
+            }
             if (eventsKey == null || eventsKey.isBlank()) {
                 log.warn("WOMPI_EVENTS_KEY no configurada — no se puede verificar firma del webhook");
                 return false;
@@ -228,7 +300,7 @@ public class WompiService {
             concatenado.append(eventsKey);
 
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(concatenado.toString().getBytes("UTF-8"));
+            byte[] hash = md.digest(concatenado.toString().getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder();
             for (byte b : hash) {
                 hex.append(String.format("%02x", b));
@@ -274,58 +346,141 @@ public class WompiService {
 
     /**
      * Procesa el webhook enviado por Wompi cuando una transacción cambia de estado.
-     * Verifica la firma de integridad, actualiza el pedido y envía email de confirmación.
+     * Valida monto, moneda, referencia y estado; registra el evento para idempotencia
+     * y consume o libera las reservas de stock según corresponda.
      * @param transaction objeto con datos de la transacción según el webhook de Wompi
+     * @return true si el evento fue aceptado (procesado o duplicado), false si fue rechazado
      * @author demonicp
      */
     @Transactional
-    public void procesarWebhook(WompiTransaction transaction) {
-        if (transaction == null || transaction.getReference() == null) return;
+    public boolean procesarWebhook(WompiTransaction transaction) {
+        if (transaction == null
+                || transaction.getReference() == null || transaction.getReference().isBlank()
+                || transaction.getId() == null || transaction.getId().isBlank()
+                || transaction.getStatus() == null || transaction.getStatus().isBlank()) {
+            log.warn("Webhook Wompi con datos incompletos");
+            return false;
+        }
 
         String reference = transaction.getReference();
-        Optional<Pedido> optPedido = pedidoRepository.findAll().stream()
-                .filter(p -> reference.equals(p.getReferenciaTransaccion()))
-                .findFirst();
+        Optional<Pedido> optPedido = pedidoRepository.findByReferenciaTransaccionForUpdate(reference);
 
         if (optPedido.isEmpty()) {
             log.warn("Webhook Wompi para referencia desconocida: {}", reference);
-            return;
+            return false;
         }
 
         Pedido pedido = optPedido.get();
-        String status = transaction.getStatus();
         String transactionId = transaction.getId();
-
-        pedido.setIdTransaccion(transactionId);
-        pedido.setEstadoTransaccion(status);
-
-        if ("APPROVED".equals(status) && transaction.getAmountInCents() != null) {
-            BigDecimal montoPagado = BigDecimal.valueOf(transaction.getAmountInCents())
-                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-            BigDecimal actualPagado = pedido.getMontoPagado() != null ? pedido.getMontoPagado() : BigDecimal.ZERO;
-            pedido.setMontoPagado(actualPagado.add(montoPagado));
-
-            if (pedido.getMontoPagado().compareTo(
-                    pedido.getTotalPedido() != null ? pedido.getTotalPedido() : BigDecimal.ZERO) >= 0) {
-                pedido.setEstado(Estado.PENDIENTE_DE_ENTREGA);
-            } else {
-                pedido.setEstado(Estado.EN_PROCESO);
-            }
-
-            pedidoRepository.save(pedido);
-
-            if (pedido.getEmailCliente() != null && !pedido.getEmailCliente().isBlank()) {
-                String asunto = "Pago recibido - Pedido #" + pedido.getId();
-                String cuerpo = "<h2>¡Pago recibido!</h2>"
-                        + "<p>Tu pedido #" + pedido.getId() + " está en proceso.</p>"
-                        + "<p>Total pagado: $" + pedido.getMontoPagado() + "</p>";
-                emailService.enviarEmail(pedido.getEmailCliente(), asunto, cuerpo);
-            }
-        } else {
-            pedidoRepository.save(pedido);
+        String status = transaction.getStatus().toUpperCase(Locale.ROOT);
+        String eventId = transaction.getEventId();
+        if (eventId == null || eventId.isBlank()) {
+            eventId = "tx:" + transactionId + ":" + status;
+        }
+        if (eventId.length() > 128) {
+            eventId = eventId.substring(0, 128);
         }
 
-        log.info("Pago pedido {} actualizado: {} -> {}", pedido.getId(), transaction.getId(), status);
+        if (eventoWompiRepository.existsByEventId(eventId)
+                || eventoWompiRepository.existsByTransactionIdAndEstado(transactionId, status)) {
+            log.info("Evento Wompi duplicado ignorado: eventId={}, tx={}, status={}", eventId, transactionId, status);
+            return true;
+        }
+
+        if (!ESTADOS_WOMPI_VALIDOS.contains(status)) {
+            log.warn("Estado Wompi no reconocido: {} para pedido {}", status, pedido.getId());
+            return false;
+        }
+
+        if (transaction.getCurrency() == null || !CURRENCY.equalsIgnoreCase(transaction.getCurrency())) {
+            log.warn("Moneda Wompi inválida para pedido {}: {}", pedido.getId(), transaction.getCurrency());
+            return false;
+        }
+
+        Long amountInCents = transaction.getAmountInCents();
+        if (amountInCents == null || amountInCents <= 0) {
+            log.warn("Monto Wompi inválido para pedido {}: {}", pedido.getId(), amountInCents);
+            return false;
+        }
+
+        if (pedido.getMontoEsperadoCentavos() != null && !pedido.getMontoEsperadoCentavos().equals(amountInCents)) {
+            log.warn("Monto Wompi no coincide con el esperado para pedido {}: esperado={}, recibido={}",
+                    pedido.getId(), pedido.getMontoEsperadoCentavos(), amountInCents);
+            return false;
+        }
+
+        if ("APPROVED".equals(status)) {
+            BigDecimal montoRecibido = BigDecimal.valueOf(amountInCents)
+                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+            BigDecimal total = pedido.getTotalPedido() != null ? pedido.getTotalPedido() : BigDecimal.ZERO;
+            BigDecimal actualPagado = pedido.getMontoPagado() != null ? pedido.getMontoPagado() : BigDecimal.ZERO;
+            BigDecimal pendiente = total.subtract(actualPagado).max(BigDecimal.ZERO);
+            if (montoRecibido.compareTo(pendiente) > 0) {
+                log.warn("Pago Wompi excede el saldo pendiente del pedido {}: monto={}, pendiente={}",
+                        pedido.getId(), montoRecibido, pendiente);
+                return false;
+            }
+
+            pedido.setIdTransaccion(transactionId);
+            pedido.setEstadoTransaccion(status);
+            pedido.setMontoPagado(actualPagado.add(montoRecibido));
+
+            boolean pagoCompleto = total.signum() > 0 && pedido.getMontoPagado().compareTo(total) >= 0;
+            pedido.setEstado(pagoCompleto ? Estado.PENDIENTE_DE_ENTREGA : Estado.EN_PROCESO);
+            pedidoRepository.save(pedido);
+
+            if (pagoCompleto) {
+                reservaStockService.consumirReservasPedido(pedido.getId());
+            } else {
+                reservaStockService.renovarReservasActivasPedido(pedido.getId());
+            }
+
+            enviarEmailPagoRecibido(pedido);
+        } else {
+            pedido.setIdTransaccion(transactionId);
+            pedido.setEstadoTransaccion(status);
+            pedidoRepository.save(pedido);
+
+            if ("DECLINED".equals(status) || "VOIDED".equals(status) || "ERROR".equals(status)) {
+                reservaStockService.liberarReservasPedido(pedido.getId(), "Pago rechazado o anulado (" + status + ")");
+            }
+        }
+
+        EventoWompi evento = new EventoWompi();
+        evento.setEventId(eventId);
+        evento.setTransactionId(transactionId);
+        evento.setEstado(status);
+        evento.setReferencia(reference);
+        evento.setMontoCentavos(amountInCents);
+        evento.setMoneda(CURRENCY);
+        evento.setPedidoId(pedido.getId());
+        evento.setProcesadoEn(Instant.now());
+        evento.setPayloadResumen("ref=" + reference + ",status=" + status + ",amount=" + amountInCents);
+        eventoWompiRepository.save(evento);
+
+        log.info("Pago pedido {} actualizado: {} -> {}", pedido.getId(), transactionId, status);
+        return true;
+    }
+
+    /**
+     * Agrega un parámetro de consulta a una URL de redireccionamiento.
+     * @author santiago
+     */
+    private String agregarParametro(String url, String nombre, String valor) {
+        String base = (url == null || url.isBlank()) ? "/pago/resultado" : url;
+        String separador = base.contains("?") ? "&" : "?";
+        return base + separador + nombre + "=" + valor;
+    }
+
+    private void enviarEmailPagoRecibido(Pedido pedido) {
+        if (pedido.getEmailCliente() == null || pedido.getEmailCliente().isBlank()) {
+            return;
+        }
+        String asunto = "Pago recibido - Pedido #" + pedido.getId();
+        String cuerpo = "<h2>¡Pago recibido!</h2>"
+                + "<p>Tu pedido #" + pedido.getId() + " está en proceso.</p>"
+                + "<p>Total pagado: $" + pedido.getMontoPagado() + "</p>";
+        emailService.enviarEmail(pedido.getEmailCliente(), asunto, cuerpo);
     }
 
     /**
@@ -333,12 +488,16 @@ public class WompiService {
      * @author demonicp
      */
     public static class WompiTransaction {
+        private String eventId;
         private String id;
         private String reference;
         private String status;
         private Long amountInCents;
+        private String currency;
         private String paymentMethodType;
 
+        public String getEventId() { return eventId; }
+        public void setEventId(String eventId) { this.eventId = eventId; }
         public String getId() { return id; }
         public void setId(String id) { this.id = id; }
         public String getReference() { return reference; }
@@ -347,6 +506,8 @@ public class WompiService {
         public void setStatus(String status) { this.status = status; }
         public Long getAmountInCents() { return amountInCents; }
         public void setAmountInCents(Long amountInCents) { this.amountInCents = amountInCents; }
+        public String getCurrency() { return currency; }
+        public void setCurrency(String currency) { this.currency = currency; }
         public String getPaymentMethodType() { return paymentMethodType; }
         public void setPaymentMethodType(String paymentMethodType) { this.paymentMethodType = paymentMethodType; }
     }

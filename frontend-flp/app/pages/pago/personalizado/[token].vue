@@ -32,6 +32,16 @@
           </div>
         </div>
 
+        <div
+          v-if="pedido.requiereRevision"
+          class="mt-6 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 text-left"
+        >
+          <p class="font-medium">Este pedido requiere revisión.</p>
+          <p class="mt-1">{{ pedido.notaRevision || 'Nuestro equipo revisará la disponibilidad y te contactará.' }}</p>
+        </div>
+
+        <p v-if="pagoError" class="mt-3 text-xs text-red-600 text-center">{{ pagoError }}</p>
+
         <button
           v-if="pedido.montoPendiente > 0"
           @click="pagarSaldo"
@@ -60,6 +70,7 @@ const cargando = ref(true)
 const error = ref('')
 const pedido = ref<any>(null)
 const pagando = ref(false)
+const pagoError = ref('')
 
 async function cargarPedido() {
   try {
@@ -75,10 +86,15 @@ async function cargarPedido() {
 async function pagarSaldo() {
   if (!pedido.value) return
   pagando.value = true
+  pagoError.value = ''
   try {
     const res: any = await apiClient.post(`/api/pagos/personalizado/${token}/pagar`, {
       responseUrl: window.location.origin + '/pago/resultado',
     })
+    if (res.pedidoId) {
+      sessionStorage.setItem('flp_pedido_pendiente', String(res.pedidoId))
+    }
+    const redirectUrl = res.redirectUrl || (window.location.origin + '/pago/resultado?pedidoId=' + res.pedidoId)
     if (res.signature) {
       const form = document.createElement('form')
       form.method = 'GET'
@@ -89,7 +105,7 @@ async function pagarSaldo() {
         ['amount-in-cents', String(res.amountInCents)],
         ['reference', res.reference],
         ['signature:integrity', res.signature],
-        ['redirect-url', res.redirectUrl || (window.location.origin + '/pago/resultado')],
+        ['redirect-url', redirectUrl],
       ]
       for (const [name, val] of campos) {
         const input = document.createElement('input')
@@ -101,11 +117,10 @@ async function pagarSaldo() {
       document.body.appendChild(form)
       form.submit()
     } else {
-      pedido.value.montoPagado = pedido.value.total
-      pedido.value.montoPendiente = 0
+      window.location.href = redirectUrl
     }
   } catch (e: any) {
-    error.value = 'Error al iniciar el pago.'
+    pagoError.value = e?.message || 'Error al iniciar el pago.'
   } finally {
     pagando.value = false
   }

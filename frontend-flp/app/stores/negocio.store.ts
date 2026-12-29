@@ -24,6 +24,7 @@ export const useNegocioStore = defineStore('negocio', () => {
   const ramoFormIdCategoria = ref<number | null>(null)
   const ramoFormDisponible = ref(true)
   const ramoFormStock = ref<number | null>(null)
+  const ramoFormStockReservado = ref(0)
   const ramoFormDetalles = ref<DetalleLineaForm[]>([])
 
   const esEdicionRamo = computed(() => ramoEditandoId.value !== null)
@@ -37,6 +38,7 @@ export const useNegocioStore = defineStore('negocio', () => {
     ramoFormIdCategoria.value = null
     ramoFormDisponible.value = true
     ramoFormStock.value = null
+    ramoFormStockReservado.value = 0
     ramoFormDetalles.value = []
   }
 
@@ -102,6 +104,7 @@ export const useNegocioStore = defineStore('negocio', () => {
     ramoFormIdCategoria.value = ramo.categoria?.id ?? null
     ramoFormDisponible.value = ramo.disponible
     ramoFormStock.value = ramo.stock
+    ramoFormStockReservado.value = ramo.stockReservado ?? 0
     ramoFormDetalles.value = ramo.detallesRamo.map(d => ({
       idTipoFlor: d.tipoFlor.id,
       idColorFlor: d.colorFlor.id,
@@ -398,7 +401,7 @@ export const useNegocioStore = defineStore('negocio', () => {
   return {
     ramos, ramoLoading, ramoError,
     ramoEditandoId, ramoFormNombre, ramoFormPrecio, ramoFormDescripcion,
-    ramoFormFoto, ramoFormIdCategoria, ramoFormDisponible, ramoFormStock, ramoFormDetalles,
+    ramoFormFoto, ramoFormIdCategoria, ramoFormDisponible, ramoFormStock, ramoFormStockReservado, ramoFormDetalles,
     esEdicionRamo,
     resetRamoForm, agregarLineaDetalle, eliminarLineaDetalle,
     cargarRamos, guardarRamo, editarRamo, eliminarRamo,

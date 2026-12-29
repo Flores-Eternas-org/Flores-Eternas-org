@@ -22,6 +22,9 @@ public class RamoResponseDTO {
     private String fotoRamo;
     private Boolean disponible;
     private Integer stock;
+    private Integer stockReservado;
+    private Integer stockVendible;
+    private boolean disponibleEfectivo;
     private CategoriaRamoDTO categoria;
     private List<DetalleRamoResponseDTO> detallesRamo;
 

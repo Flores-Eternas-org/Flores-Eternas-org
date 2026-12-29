@@ -3,6 +3,7 @@ package flores.eternas.backend.controller;
 import flores.eternas.backend.dto.RamoRequestDTO;
 import flores.eternas.backend.dto.RamoResponseDTO;
 import flores.eternas.backend.services.RamoService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,12 +23,12 @@ public class RamoController {
 
     @GetMapping
     public ResponseEntity<List<RamoResponseDTO>> listarTodos() {
-        return ResponseEntity.ok(ramoService.listarTodos());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ramoService.listarTodos());
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<RamoResponseDTO> obtenerPorId(@PathVariable Long id) {
-        return ResponseEntity.ok(ramoService.obtenerPorId(id));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ramoService.obtenerPorId(id));
     }
 
     @PostMapping

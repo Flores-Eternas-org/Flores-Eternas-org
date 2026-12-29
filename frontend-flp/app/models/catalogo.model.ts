@@ -5,6 +5,8 @@ export type RamoResumen = {
   descripcionCorta: string
   precio: number
   disponible: boolean
+  disponibleEfectivo?: boolean
+  stockVendible?: number | null
   fechaCreacion: string
 }
 

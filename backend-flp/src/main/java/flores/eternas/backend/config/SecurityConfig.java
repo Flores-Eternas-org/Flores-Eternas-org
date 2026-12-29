@@ -85,7 +85,6 @@ public CorsConfigurationSource corsConfigurationSource() {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/flores/**").permitAll()
-                        .requestMatchers("/api/pedidos/**").permitAll()
                         .requestMatchers("/api/pagos/**").permitAll()
                         .requestMatchers("/api/gemini/**").permitAll()
                         .requestMatchers("/api/catalogo/**").permitAll()

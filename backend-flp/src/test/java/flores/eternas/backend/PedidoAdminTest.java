@@ -73,7 +73,7 @@ class PedidoAdminTest {
             new CrearPedidoRequest.ItemFlorRequest(rosa.getId(), rojo.getId(), 3)
         ));
         request.setDireccionEntrega("Calle Principal 123");
-        return pedidoService.crearPedido(request);
+        return pedidoService.crearPedidoPersonalizadoPendiente(request);
     }
 
     /* ─── Tests positivos ─── */
@@ -92,7 +92,7 @@ class PedidoAdminTest {
     @Test
     void testActualizarEstado_CambiaCorrectamente() {
         Pedido pedidoCreado = crearPedidoBase();
-        assertEquals(Estado.EN_PREPARACION, pedidoCreado.getEstado());
+        assertEquals(Estado.EN_PROCESO, pedidoCreado.getEstado());
 
         PedidoResponseDTO actualizado = pedidoService.actualizarEstadoPedido(pedidoCreado.getId(), "ENTREGADO");
 

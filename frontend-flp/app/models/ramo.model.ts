@@ -40,6 +40,9 @@ export type RamoResponse = {
   fotoRamo: string
   disponible: boolean
   stock: number | null
+  stockReservado?: number
+  stockVendible?: number | null
+  disponibleEfectivo?: boolean
   categoria: CategoriaRamo
   detallesRamo: DetalleRamoResponse[]
 }

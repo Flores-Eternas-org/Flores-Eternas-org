@@ -24,6 +24,12 @@
       />
       <Icon v-else icon="mdi:flower-tulip-outline" class="text-5xl text-text-primary/30" />
       <div class="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-300 rounded-xl" />
+      <span
+        v-if="!disponible"
+        class="absolute top-2 right-2 z-10 px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700"
+      >
+        Agotado
+      </span>
     </div>
 
     <div class="flex flex-col gap-1.5 flex-1 min-h-[90px]">
@@ -40,11 +46,12 @@
     </div>
 
     <button
-      class="w-full flex items-center justify-center gap-2 bg-btn-primary text-btn-primary-text px-4 py-2.5 rounded-full text-sm font-medium hover:opacity-90 transition-opacity duration-200"
-      @click.stop="$emit('add-to-cart', producto)"
+      class="w-full flex items-center justify-center gap-2 bg-btn-primary text-btn-primary-text px-4 py-2.5 rounded-full text-sm font-medium hover:opacity-90 transition-opacity duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
+      :disabled="!disponible"
+      @click.stop="agregarAlCarrito"
     >
-      <Icon icon="mdi:cart-outline" class="text-lg" />
-      añadir al carrito
+      <Icon :icon="disponible ? 'mdi:cart-outline' : 'mdi:package-variant-closed'" class="text-lg" />
+      {{ disponible ? 'añadir al carrito' : 'Agotado' }}
     </button>
   </div>
 </template>
@@ -58,11 +65,17 @@ const props = defineProps<{
   badge?: string
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   'add-to-cart': [producto: RamoResumen]
 }>()
 
 const imgError = ref(false)
+const disponible = computed(() => props.producto.disponibleEfectivo ?? props.producto.disponible)
+
+function agregarAlCarrito() {
+  if (!disponible.value) return
+  emit('add-to-cart', props.producto)
+}
 
 const badgeLabel = computed(() => {
   if (props.badge === 'nuevo') return 'nuevo'

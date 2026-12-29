@@ -104,11 +104,11 @@ class PedidoIntegrationTest {
         request.setDireccionEntrega("Calle 123, Ciudad");
         request.setAdiciones(List.of(new CrearPedidoRequest.AdicionRequest(corona.getId(), 2)));
 
-        Pedido pedido = pedidoService.crearPedido(request);
+        Pedido pedido = pedidoService.crearPedidoPersonalizadoPendiente(request);
 
         assertNotNull(pedido);
         assertNotNull(pedido.getId());
-        assertEquals(Estado.EN_PREPARACION, pedido.getEstado());
+        assertEquals(Estado.EN_PROCESO, pedido.getEstado());
         assertEquals("Calle 123, Ciudad", pedido.getDireccionEntrega());
 
         BigDecimal precioEsperado = new BigDecimal("2.50")
@@ -126,7 +126,7 @@ class PedidoIntegrationTest {
         ));
         request.setDireccionEntrega("Av. Principal 456");
 
-        Pedido pedido = pedidoService.crearPedido(request);
+        Pedido pedido = pedidoService.crearPedidoPersonalizadoPendiente(request);
 
         assertNotNull(pedido);
         assertNotNull(pedido.getId());
@@ -143,7 +143,7 @@ class PedidoIntegrationTest {
         request.setDireccionEntrega("Calle sin flores");
 
         ValidacionException ex = assertThrows(ValidacionException.class,
-                () -> pedidoService.crearPedido(request));
+                () -> pedidoService.crearPedidoPersonalizadoPendiente(request));
         assertEquals("Debe incluir al menos una flor en el pedido.", ex.getMessage());
     }
 
@@ -156,7 +156,7 @@ class PedidoIntegrationTest {
         request.setDireccionEntrega("Calle 123");
 
         RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> pedidoService.crearPedido(request));
+                () -> pedidoService.crearPedidoPersonalizadoPendiente(request));
         assertTrue(ex.getMessage().contains("Tipo de flor no encontrado"));
     }
 
@@ -203,11 +203,12 @@ class PedidoIntegrationTest {
         item.setCantidad(3);
         request.setItems(List.of(item));
 
-        PedidoResponseDTO response = pedidoService.crearPedido(request);
+        Pedido pedidoCreado = pedidoService.crearPedidoPendiente(request);
+        PedidoResponseDTO response = pedidoService.obtenerPedido(pedidoCreado.getId());
 
         assertNotNull(response);
         assertNotNull(response.getId());
-        assertEquals(Estado.EN_PREPARACION.name(), response.getEstado());
+        assertEquals(Estado.EN_PROCESO.name(), response.getEstado());
         assertEquals("CATALOGO", response.getTipoPedido());
 
         BigDecimal precioEsperado = ramo.getPrecioRamo().multiply(BigDecimal.valueOf(3));
@@ -229,8 +230,8 @@ class PedidoIntegrationTest {
         item.setCantidad(2);
         request.setItems(List.of(item));
 
-        PedidoResponseDTO response = pedidoService.crearPedido(request);
-        PedidoResponseDTO detalle = pedidoService.obtenerPedido(response.getId());
+        Pedido pedidoCreado = pedidoService.crearPedidoPendiente(request);
+        PedidoResponseDTO detalle = pedidoService.obtenerPedido(pedidoCreado.getId());
 
         assertNotNull(detalle);
         assertNotNull(detalle.getItems());

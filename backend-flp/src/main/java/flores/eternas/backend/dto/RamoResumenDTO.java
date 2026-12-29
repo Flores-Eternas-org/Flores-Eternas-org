@@ -11,17 +11,28 @@ public class RamoResumenDTO {
     private String descripcionCorta;
     private BigDecimal precio;
     private boolean disponible;
+    private boolean disponibleEfectivo;
+    private Integer stockVendible;
     private LocalDateTime fechaCreacion;
 
     public RamoResumenDTO() {}
 
-    public RamoResumenDTO(Long id, String nombre, String foto, String descripcionCorta, BigDecimal precio, boolean disponible, LocalDateTime fechaCreacion) {
+    public RamoResumenDTO(Long id, String nombre, String foto, String descripcionCorta, BigDecimal precio,
+                          boolean disponible, LocalDateTime fechaCreacion) {
+        this(id, nombre, foto, descripcionCorta, precio, disponible, disponible, null, fechaCreacion);
+    }
+
+    public RamoResumenDTO(Long id, String nombre, String foto, String descripcionCorta, BigDecimal precio,
+                          boolean disponible, boolean disponibleEfectivo, Integer stockVendible,
+                          LocalDateTime fechaCreacion) {
         this.id = id;
         this.nombre = nombre;
         this.foto = foto;
         this.descripcionCorta = descripcionCorta;
         this.precio = precio;
         this.disponible = disponible;
+        this.disponibleEfectivo = disponibleEfectivo;
+        this.stockVendible = stockVendible;
         this.fechaCreacion = fechaCreacion;
     }
 
@@ -37,6 +48,10 @@ public class RamoResumenDTO {
     public void setPrecio(BigDecimal precio) { this.precio = precio; }
     public boolean isDisponible() { return disponible; }
     public void setDisponible(boolean disponible) { this.disponible = disponible; }
+    public boolean isDisponibleEfectivo() { return disponibleEfectivo; }
+    public void setDisponibleEfectivo(boolean disponibleEfectivo) { this.disponibleEfectivo = disponibleEfectivo; }
+    public Integer getStockVendible() { return stockVendible; }
+    public void setStockVendible(Integer stockVendible) { this.stockVendible = stockVendible; }
     public LocalDateTime getFechaCreacion() { return fechaCreacion; }
     public void setFechaCreacion(LocalDateTime fechaCreacion) { this.fechaCreacion = fechaCreacion; }
 }

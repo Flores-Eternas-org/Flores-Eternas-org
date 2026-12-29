@@ -36,7 +36,7 @@
                 <Icon icon="mdi:flower-tulip-outline" class="text-7xl" />
                 <p class="text-sm mt-2">Sin imagen</p>
               </div>
-              <div v-if="!producto.disponible" class="absolute top-4 left-4 bg-red-100 text-red-700 text-xs font-medium px-3 py-1 rounded-full">
+              <div v-if="!disponibleEfectivo" class="absolute top-4 left-4 bg-red-100 text-red-700 text-xs font-medium px-3 py-1 rounded-full">
                 Agotado
               </div>
             </div>
@@ -84,7 +84,7 @@
 
                 <!-- Stock -->
                 <p v-if="producto.stock != null" class="text-xs text-text-primary/40">
-                  {{ producto.stock > 0 ? `${producto.stock} en stock` : 'Sin stock' }}
+                  {{ disponibleEfectivo ? `${producto.stockVendible ?? Math.max(0, producto.stock - (producto.stockReservado ?? 0))} disponibles` : 'Sin stock' }}
                 </p>
               </div>
 
@@ -92,11 +92,11 @@
               <div class="border-t border-border-soft/60 px-6 md:px-8 py-4">
                 <button
                   class="w-full flex items-center justify-center gap-2.5 bg-btn-primary text-btn-primary-text px-5 py-3 rounded-xl text-[15px] font-semibold hover:opacity-90 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm hover:shadow-md active:scale-[0.98]"
-                  :disabled="!producto.disponible"
+                  :disabled="!disponibleEfectivo"
                   @click="agregarAlCarrito"
                 >
-                  <Icon icon="mdi:cart-outline" class="text-lg" />
-                  {{ producto.disponible ? 'Añadir al carrito' : 'No disponible' }}
+                  <Icon :icon="disponibleEfectivo ? 'mdi:cart-outline' : 'mdi:package-variant-closed'" class="text-lg" />
+                  {{ disponibleEfectivo ? 'Añadir al carrito' : 'Agotado' }}
                 </button>
               </div>
             </div>
@@ -108,7 +108,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ramoService } from '../../services/ramo.service'
 import { useCartStore } from '../../stores/cart.store'
 import type { RamoResponse } from '../../models/ramo.model'
@@ -127,6 +127,10 @@ const cargando = ref(false)
 const error = ref('')
 const producto = ref<RamoResponse | null>(null)
 const imgError = ref(false)
+const disponibleEfectivo = computed(() => {
+  if (!producto.value) return false
+  return producto.value.disponibleEfectivo ?? producto.value.disponible
+})
 
 watch(() => props.productoId, async (id) => {
   if (id == null) {
@@ -153,12 +157,14 @@ function cerrar() {
 }
 
 function agregarAlCarrito() {
-  if (!producto.value) return
+  if (!producto.value || !disponibleEfectivo.value) return
   store.agregarItem({
     id: producto.value.id,
     nombre: producto.value.nombreRamo,
     foto: producto.value.fotoRamo,
     precio: producto.value.precioRamo,
+    stockVendible: producto.value.stockVendible,
+    disponibleEfectivo: disponibleEfectivo.value,
   })
   cerrar()
 }

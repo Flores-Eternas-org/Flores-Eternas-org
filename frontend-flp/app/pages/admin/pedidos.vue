@@ -130,6 +130,8 @@ async function cambiarEstado(id: number, nuevoEstado: string) {
   }
 }
 
+const pedidosConRevision = computed(() => store.pedidos.filter(p => p.requiereRevision))
+
 // Filter and sort orders
 const pedidosFiltrados = computed(() => {
   let filtered = [...store.pedidos]
@@ -182,6 +184,17 @@ const pedidosFiltrados = computed(() => {
       <h1 class="text-2xl font-serif text-text-primary font-medium mb-4">
         Gestión de Pedidos
       </h1>
+
+      <div
+        v-if="pedidosConRevision.length > 0"
+        class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex items-start gap-2"
+      >
+        <Icon icon="mdi:alert-outline" class="text-lg flex-shrink-0 mt-0.5" />
+        <span>
+          {{ pedidosConRevision.length }} pedido(s) requieren revisión por disponibilidad de stock.
+          Revisa la nota en cada pedido para contactar o reembolsar al cliente.
+        </span>
+      </div>
 
       <div class="mb-4 flex justify-end">
         <button
@@ -274,6 +287,13 @@ const pedidosFiltrados = computed(() => {
                 <p class="font-mono text-xs text-text-primary/70">#{{ pedido.id }}</p>
                 <p class="text-sm font-semibold text-text-primary truncate">{{ pedido.nombreCliente || '—' }}</p>
                 <p class="text-xs text-text-primary/60">{{ pedido.fechaCreacion ? formatearFechaHora(pedido.fechaCreacion) : '—' }}</p>
+                <p
+                  v-if="pedido.requiereRevision"
+                  class="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800"
+                >
+                  <Icon icon="mdi:alert-outline" class="text-sm" />
+                  Requiere revisión
+                </p>
               </div>
               <select
                 :value="pedido.estado"
@@ -359,6 +379,10 @@ const pedidosFiltrados = computed(() => {
                     <div class="flex justify-between"><span class="text-text-primary/60">Creado</span><span>{{ formatearFechaHora(pedido.fechaCreacion) }}</span></div>
                     <div class="flex justify-between"><span class="text-text-primary/60">Entrega</span><span>{{ pedido.fechaEntrega ? formatearFecha(pedido.fechaEntrega) : '—' }}</span></div>
                     <div class="flex justify-between"><span class="text-text-primary/60">Mensaje</span><span class="text-right">{{ pedido.mensaje || '—' }}</span></div>
+                    <div v-if="pedido.requiereRevision" class="flex justify-between gap-2">
+                      <span class="text-text-primary/60 flex-shrink-0">Revisión</span>
+                      <span class="text-right text-amber-700 font-medium">{{ pedido.notaRevision || 'Requiere revisión' }}</span>
+                    </div>
                   </div>
                 </div>
                 <div class="space-y-2">

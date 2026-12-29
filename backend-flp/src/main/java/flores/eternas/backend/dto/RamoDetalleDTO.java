@@ -12,6 +12,8 @@ public class RamoDetalleDTO {
     private String descripcionCompleta;
     private BigDecimal precio;
     private boolean disponible;
+    private boolean disponibleEfectivo;
+    private Integer stockVendible;
     private String categoriaRamo;
     private List<ComposicionRamoDTO> composicion;
 
@@ -31,6 +33,10 @@ public class RamoDetalleDTO {
     public void setPrecio(BigDecimal precio) { this.precio = precio; }
     public boolean isDisponible() { return disponible; }
     public void setDisponible(boolean disponible) { this.disponible = disponible; }
+    public boolean isDisponibleEfectivo() { return disponibleEfectivo; }
+    public void setDisponibleEfectivo(boolean disponibleEfectivo) { this.disponibleEfectivo = disponibleEfectivo; }
+    public Integer getStockVendible() { return stockVendible; }
+    public void setStockVendible(Integer stockVendible) { this.stockVendible = stockVendible; }
     public String getCategoriaRamo() { return categoriaRamo; }
     public void setCategoriaRamo(String categoriaRamo) { this.categoriaRamo = categoriaRamo; }
     public List<ComposicionRamoDTO> getComposicion() { return composicion; }

@@ -22,6 +22,8 @@ public class PedidoResponseDTO {
     private String ciudad;
     private String region;
     private String pagoToken;
+    private boolean requiereRevision;
+    private String notaRevision;
     private List<ItemPedidoDTO> items;
 
     public Long getId() { return id; }
@@ -54,6 +56,10 @@ public class PedidoResponseDTO {
     public void setPagoToken(String pagoToken) { this.pagoToken = pagoToken; }
     public LocalDateTime getFechaCreacion() { return fechaCreacion; }
     public void setFechaCreacion(LocalDateTime fechaCreacion) { this.fechaCreacion = fechaCreacion; }
+    public boolean isRequiereRevision() { return requiereRevision; }
+    public void setRequiereRevision(boolean requiereRevision) { this.requiereRevision = requiereRevision; }
+    public String getNotaRevision() { return notaRevision; }
+    public void setNotaRevision(String notaRevision) { this.notaRevision = notaRevision; }
     public List<ItemPedidoDTO> getItems() { return items; }
     public void setItems(List<ItemPedidoDTO> items) { this.items = items; }
 

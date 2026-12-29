@@ -4,6 +4,8 @@ export type ItemCarrito = {
     nombre: string
     foto: string
     precio: number
+    stockVendible?: number | null
+    disponibleEfectivo?: boolean
   }
   cantidad: number
 }
@@ -72,6 +74,8 @@ export type PedidoResponse = {
   emailCliente?: string
   direccionEntrega?: string
   pagoToken?: string
+  requiereRevision?: boolean
+  notaRevision?: string | null
   items: Array<{
     nombreRamo: string
     cantidad: number
@@ -81,4 +85,15 @@ export type PedidoResponse = {
     adicionesJson?: string
     flores?: Array<{ tipoFlor: string; color: string; cantidad: number }>
   }>
+}
+
+export type EstadoPago = {
+  pedidoId: number
+  estado: string
+  estadoTransaccion: string | null
+  total: number
+  montoPagado: number
+  montoPendiente: number
+  requiereRevision: boolean
+  notaRevision: string | null
 }
