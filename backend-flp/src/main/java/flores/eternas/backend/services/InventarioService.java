@@ -1,18 +1,28 @@
 package flores.eternas.backend.services;
 
 import flores.eternas.backend.dto.InventarioDTO;
+import flores.eternas.backend.exception.ValidacionException;
 import flores.eternas.backend.model.Inventario;
+import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.model.enums.UnidadMedida;
 import flores.eternas.backend.repository.InventarioRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Gestiona los insumos del inventario, sus unidades de medida y su stock.
+ * @author santiago
+ */
 @Service
 @Transactional
 public class InventarioService {
+
+    private static final int MAX_DECIMALES = 3;
 
     private final InventarioRepository repository;
 
@@ -38,12 +48,17 @@ public class InventarioService {
     }
 
     public InventarioDTO crear(InventarioDTO dto) {
-        Inventario entity = new Inventario();
+        UnidadMedida unidad = dto.getUnidadMedida() != null ? dto.getUnidadMedida() : UnidadMedida.UNIDAD;
+        validarDTO(dto, unidad);
 
+        Inventario entity = new Inventario();
         entity.setNombreInventario(dto.getNombre());
         entity.setDescripcionInventario(dto.getDescripcion());
         entity.setPrecioCosto(dto.getPrecioCosto());
+        entity.setPrecioVenta(dto.getPrecioVenta() != null ? dto.getPrecioVenta() : dto.getPrecioCosto());
         entity.setStock(dto.getStock());
+        entity.setUnidadMedida(unidad);
+        entity.setEstado(dto.getEstado() != null ? dto.getEstado() : Estado.DISPONIBLE);
 
         Inventario guardado = repository.save(entity);
         return toDTO(guardado);
@@ -53,11 +68,25 @@ public class InventarioService {
         Inventario entity = repository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Inventario no encontrado con id: " + id));
 
+        UnidadMedida unidad = dto.getUnidadMedida() != null ? dto.getUnidadMedida() : entity.getUnidadMedida();
+        validarDTO(dto, unidad);
+
+        BigDecimal reservado = stockReservado(entity);
+        if (dto.getStock() != null && dto.getStock().compareTo(reservado) < 0) {
+            throw new ValidacionException(
+                    "El stock no puede ser menor al stock reservado (" + reservado.stripTrailingZeros().toPlainString() + ")");
+        }
+
         entity.setNombreInventario(dto.getNombre());
         entity.setDescripcionInventario(dto.getDescripcion());
         entity.setPrecioCosto(dto.getPrecioCosto());
+        entity.setPrecioVenta(dto.getPrecioVenta() != null ? dto.getPrecioVenta() : dto.getPrecioCosto());
         entity.setStock(dto.getStock());
-            
+        entity.setUnidadMedida(unidad);
+        if (dto.getEstado() != null) {
+            entity.setEstado(dto.getEstado());
+        }
+
         Inventario guardado = repository.save(entity);
         return toDTO(guardado);
     }
@@ -69,13 +98,56 @@ public class InventarioService {
         repository.deleteById(id);
     }
 
-    private InventarioDTO toDTO(Inventario inventario) {
+    /**
+     * Convierte un insumo a DTO incluyendo stock reservado, vendible y disponibilidad.
+     * @author santiago
+     */
+    public InventarioDTO toDTO(Inventario inventario) {
+        BigDecimal reservado = stockReservado(inventario);
+        BigDecimal stock = inventario.getStock();
+        BigDecimal vendible = stock == null ? null : stock.subtract(reservado).max(BigDecimal.ZERO);
+        boolean disponible = stock == null || vendible.compareTo(BigDecimal.ZERO) > 0;
+
         return new InventarioDTO(
                 inventario.getId(),
                 inventario.getNombreInventario(),
                 inventario.getDescripcionInventario(),
                 inventario.getPrecioCosto(),
-                inventario.getStock()
+                inventario.getPrecioVenta(),
+                stock,
+                inventario.getUnidadMedida(),
+                reservado,
+                vendible,
+                disponible,
+                inventario.getEstado()
         );
+    }
+
+    private BigDecimal stockReservado(Inventario inventario) {
+        return BigDecimal.ZERO;
+    }
+
+    private void validarDTO(InventarioDTO dto, UnidadMedida unidad) {
+        BigDecimal stock = dto.getStock();
+        if (stock != null) {
+            if (stock.signum() < 0) {
+                throw new ValidacionException("El stock no puede ser negativo");
+            }
+            int decimales = stock.stripTrailingZeros().scale();
+            if (!unidad.permiteDecimales() && decimales > 0) {
+                throw new ValidacionException("La unidad " + unidad + " solo admite cantidades enteras");
+            }
+            if (decimales > MAX_DECIMALES) {
+                throw new ValidacionException("El stock admite como máximo " + MAX_DECIMALES + " decimales");
+            }
+        }
+        validarPrecio(dto.getPrecioCosto(), "costo");
+        validarPrecio(dto.getPrecioVenta(), "venta");
+    }
+
+    private void validarPrecio(BigDecimal precio, String tipo) {
+        if (precio != null && precio.signum() < 0) {
+            throw new ValidacionException("El precio de " + tipo + " no puede ser negativo");
+        }
     }
 }

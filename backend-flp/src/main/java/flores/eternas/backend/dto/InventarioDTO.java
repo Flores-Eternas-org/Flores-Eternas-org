@@ -2,6 +2,8 @@ package flores.eternas.backend.dto;
 
 import java.math.BigDecimal;
 
+import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.model.enums.UnidadMedida;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -15,5 +17,11 @@ public class InventarioDTO {
     private String nombre;
     private String descripcion;
     private BigDecimal precioCosto;
-    private Integer stock;
+    private BigDecimal precioVenta;
+    private BigDecimal stock;
+    private UnidadMedida unidadMedida;
+    private BigDecimal stockReservado;
+    private BigDecimal stockVendible;
+    private boolean disponibleEfectivo;
+    private Estado estado;
 }

@@ -1,6 +1,7 @@
 package flores.eternas.backend.model;
 
 import flores.eternas.backend.model.enums.Estado;
+import flores.eternas.backend.model.enums.UnidadMedida;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -31,10 +32,18 @@ public class Inventario extends AbstractEntity {
     @Column(name = "descripcion_inventario")
     private String descripcionInventario;
 
-    private Integer stock;
+    @Column(precision = 12, scale = 3)
+    private BigDecimal stock;
 
     @Column(name = "precio_costo")
     private BigDecimal precioCosto;
+
+    @Column(name = "precio_venta", precision = 12, scale = 2)
+    private BigDecimal precioVenta;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "unidad_medida", nullable = false, length = 30)
+    private UnidadMedida unidadMedida = UnidadMedida.UNIDAD;
 
     @Enumerated(EnumType.STRING)
     private Estado estado;

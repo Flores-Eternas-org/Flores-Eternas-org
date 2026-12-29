@@ -112,8 +112,10 @@ public class DataInitializer implements CommandLineRunner {
         Inventario item = new Inventario();
         item.setNombreInventario(nombre);
         item.setDescripcionInventario(descripcion);
-        item.setStock(stock);
+        item.setStock(BigDecimal.valueOf(stock));
         item.setPrecioCosto(precio);
+        item.setPrecioVenta(precio);
+        item.setUnidadMedida(flores.eternas.backend.model.enums.UnidadMedida.UNIDAD);
         item.setEstado(estado);
         item.setCategoria(categoria);
         return item;

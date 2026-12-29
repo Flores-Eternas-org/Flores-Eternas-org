@@ -61,7 +61,7 @@ class PedidoAdminTest {
         corona = new Inventario();
         corona.setNombreInventario("Corona");
         corona.setDescripcionInventario("Corona decorativa");
-        corona.setStock(20);
+        corona.setStock(new BigDecimal("20"));
         corona.setPrecioCosto(new BigDecimal("5.00"));
         corona.setEstado(Estado.DISPONIBLE);
         corona = inventarioRepository.save(corona);

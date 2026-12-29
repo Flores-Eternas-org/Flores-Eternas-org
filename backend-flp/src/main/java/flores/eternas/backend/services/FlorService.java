@@ -19,14 +19,17 @@ public class FlorService {
     private final TipoFlorRepository tipoFlorRepository;
     private final ColorFlorRepository colorFlorRepository;
     private final InventarioRepository inventarioRepository;
+    private final InventarioService inventarioService;
 
     public FlorService(
             TipoFlorRepository tipoFlorRepository,
             ColorFlorRepository colorFlorRepository,
-            InventarioRepository inventarioRepository) {
+            InventarioRepository inventarioRepository,
+            InventarioService inventarioService) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
         this.inventarioRepository = inventarioRepository;
+        this.inventarioService = inventarioService;
     }
 
     public List<TipoFlorDTO> obtenerTiposFlor() {
@@ -43,12 +46,7 @@ public class FlorService {
 
     public List<InventarioDTO> obtenerAdicionesDisponibles() {
         return inventarioRepository.findByEstado(Estado.DISPONIBLE).stream()
-                .map(item -> new InventarioDTO(
-                        item.getId(),
-                        item.getNombreInventario(),
-                        item.getDescripcionInventario(),
-                        item.getPrecioCosto(),
-                        item.getStock()))
+                .map(inventarioService::toDTO)
                 .collect(Collectors.toList());
     }
 }
