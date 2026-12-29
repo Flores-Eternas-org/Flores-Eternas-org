@@ -25,9 +25,11 @@ public class InventarioService {
     private static final int MAX_DECIMALES = 3;
 
     private final InventarioRepository repository;
+    private final ConsumoEstandarService consumoEstandarService;
 
-    public InventarioService(InventarioRepository repository) {
+    public InventarioService(InventarioRepository repository, ConsumoEstandarService consumoEstandarService) {
         this.repository = repository;
+        this.consumoEstandarService = consumoEstandarService;
     }
 
     @Transactional(readOnly = true)
@@ -68,8 +70,13 @@ public class InventarioService {
         Inventario entity = repository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Inventario no encontrado con id: " + id));
 
-        UnidadMedida unidad = dto.getUnidadMedida() != null ? dto.getUnidadMedida() : entity.getUnidadMedida();
+        UnidadMedida unidadActual = entity.getUnidadMedida() != null ? entity.getUnidadMedida() : UnidadMedida.UNIDAD;
+        UnidadMedida unidad = dto.getUnidadMedida() != null ? dto.getUnidadMedida() : unidadActual;
         validarDTO(dto, unidad);
+
+        if (unidad != unidadActual && consumoEstandarService.tieneRecetasActivas(id)) {
+            throw new ValidacionException("No se puede cambiar la unidad de medida: el insumo tiene recetas activas");
+        }
 
         BigDecimal reservado = stockReservado(entity);
         if (dto.getStock() != null && dto.getStock().compareTo(reservado) < 0) {

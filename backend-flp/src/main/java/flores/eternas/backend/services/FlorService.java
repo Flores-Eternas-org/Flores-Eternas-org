@@ -1,6 +1,8 @@
 package flores.eternas.backend.services;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -8,6 +10,7 @@ import org.springframework.stereotype.Service;
 import flores.eternas.backend.dto.ColorFlorDTO;
 import flores.eternas.backend.dto.InventarioDTO;
 import flores.eternas.backend.dto.TipoFlorDTO;
+import flores.eternas.backend.model.Inventario;
 import flores.eternas.backend.model.enums.Estado;
 import flores.eternas.backend.repository.ColorFlorRepository;
 import flores.eternas.backend.repository.InventarioRepository;
@@ -20,16 +23,19 @@ public class FlorService {
     private final ColorFlorRepository colorFlorRepository;
     private final InventarioRepository inventarioRepository;
     private final InventarioService inventarioService;
+    private final ConsumoEstandarService consumoEstandarService;
 
     public FlorService(
             TipoFlorRepository tipoFlorRepository,
             ColorFlorRepository colorFlorRepository,
             InventarioRepository inventarioRepository,
-            InventarioService inventarioService) {
+            InventarioService inventarioService,
+            ConsumoEstandarService consumoEstandarService) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
         this.inventarioRepository = inventarioRepository;
         this.inventarioService = inventarioService;
+        this.consumoEstandarService = consumoEstandarService;
     }
 
     public List<TipoFlorDTO> obtenerTiposFlor() {
@@ -46,7 +52,27 @@ public class FlorService {
 
     public List<InventarioDTO> obtenerAdicionesDisponibles() {
         return inventarioRepository.findByEstado(Estado.DISPONIBLE).stream()
-                .map(inventarioService::toDTO)
+                .map(item -> {
+                    InventarioDTO dto = inventarioService.toDTO(item);
+                    if (consumoEstandarService.tieneRecetaAdicion(item.getId())) {
+                        dto.setDisponibleEfectivo(recetaDisponible(item.getId()));
+                    }
+                    return dto;
+                })
                 .collect(Collectors.toList());
+    }
+
+    private boolean recetaDisponible(Long adicionId) {
+        Map<Long, BigDecimal> requeridos = consumoEstandarService.calcularConsumoAdicion(adicionId, 1);
+        for (Map.Entry<Long, BigDecimal> req : requeridos.entrySet()) {
+            Inventario insumo = inventarioRepository.findById(req.getKey()).orElse(null);
+            if (insumo == null || insumo.getEstado() != Estado.DISPONIBLE) {
+                return false;
+            }
+            if (insumo.getStock() != null && insumo.getStock().compareTo(req.getValue()) < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 }
