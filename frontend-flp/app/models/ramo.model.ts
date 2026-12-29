@@ -1,6 +1,7 @@
 import type { CategoriaRamo } from './categoria-ramo.model'
 import type { TipoFlor } from './tipo-flor.model'
 import type { ColorFlor } from './color-flor.model'
+import type { UnidadMedida } from './inventario.model'
 
 export type DetalleLinea = {
   cantidad: number
@@ -23,6 +24,8 @@ export type RamoRequest = {
   disponible: boolean
   stock: number | null
   detallesRamo: DetalleLinea[]
+  coloresIds?: number[]
+  adicionesIds?: number[]
 }
 
 export type DetalleRamoResponse = {
@@ -30,6 +33,16 @@ export type DetalleRamoResponse = {
   cantidad: number
   tipoFlor: TipoFlor
   colorFlor: ColorFlor
+}
+
+export type RamoAdicion = {
+  inventarioId: number
+  nombre: string
+  descripcion: string
+  precioVenta: number
+  unidadMedida?: UnidadMedida
+  stockVendible?: number | null
+  disponibleEfectivo?: boolean
 }
 
 export type RamoResponse = {
@@ -45,4 +58,6 @@ export type RamoResponse = {
   disponibleEfectivo?: boolean
   categoria: CategoriaRamo
   detallesRamo: DetalleRamoResponse[]
+  colores?: ColorFlor[]
+  adiciones?: RamoAdicion[]
 }

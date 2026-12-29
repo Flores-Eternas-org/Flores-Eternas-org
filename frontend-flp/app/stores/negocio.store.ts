@@ -4,10 +4,14 @@ import type { RamoResponse, DetalleLineaForm } from '../models/ramo.model'
 import type { CategoriaRamo } from '../models/categoria-ramo.model'
 import type { TipoFlor } from '../models/tipo-flor.model'
 import type { ColorFlor } from '../models/color-flor.model'
+import type { ReglaConsumo, ReglaConsumoForm, AmbitoConsumo, ReglaConsumoRequest } from '../models/consumo.model'
+import type { Inventario } from '../models/inventario.model'
 import { ramoService } from '../services/ramo.service'
 import { categoriaRamoService } from '../services/categoria-ramo.service'
 import { tipoFlorService } from '../services/tipo-flor.service'
 import { colorFlorService } from '../services/color-flor.service'
+import { consumoService } from '../services/consumo-estandar.service'
+import { inventarioService } from '../services/inventario.service'
 
 export const useNegocioStore = defineStore('negocio', () => {
 
@@ -26,6 +30,9 @@ export const useNegocioStore = defineStore('negocio', () => {
   const ramoFormStock = ref<number | null>(null)
   const ramoFormStockReservado = ref(0)
   const ramoFormDetalles = ref<DetalleLineaForm[]>([])
+  const ramoFormColoresIds = ref<number[]>([])
+  const ramoFormAdicionesIds = ref<number[]>([])
+  const ramoFormConsumos = ref<ReglaConsumoForm[]>([])
 
   const esEdicionRamo = computed(() => ramoEditandoId.value !== null)
 
@@ -40,6 +47,9 @@ export const useNegocioStore = defineStore('negocio', () => {
     ramoFormStock.value = null
     ramoFormStockReservado.value = 0
     ramoFormDetalles.value = []
+    ramoFormColoresIds.value = []
+    ramoFormAdicionesIds.value = []
+    ramoFormConsumos.value = []
   }
 
   function agregarLineaDetalle() {
@@ -48,6 +58,16 @@ export const useNegocioStore = defineStore('negocio', () => {
 
   function eliminarLineaDetalle(index: number) {
     ramoFormDetalles.value.splice(index, 1)
+  }
+
+  function reglasFormARequest(reglas: ReglaConsumoForm[]): ReglaConsumoRequest[] {
+    return reglas
+      .filter(r => r.inventarioInsumoId != null && r.cantidad != null && r.cantidad > 0)
+      .map(r => ({
+        inventarioInsumoId: r.inventarioInsumoId!,
+        cantidad: r.cantidad!,
+        descripcion: r.descripcion || undefined,
+      }))
   }
 
   async function cargarRamos() {
@@ -79,15 +99,21 @@ export const useNegocioStore = defineStore('negocio', () => {
         disponible: ramoFormDisponible.value,
         stock: ramoFormStock.value,
         detallesRamo: detalles,
+        coloresIds: ramoFormColoresIds.value,
+        adicionesIds: ramoFormAdicionesIds.value,
       }
 
-      if (ramoEditandoId.value) {
-        await ramoService.actualizar(ramoEditandoId.value, payload)
-      } else {
-        await ramoService.crear(payload)
-      }
+      const guardado = ramoEditandoId.value
+        ? await ramoService.actualizar(ramoEditandoId.value, payload)
+        : await ramoService.crear(payload)
+
+      const reglas = reglasFormARequest(ramoFormConsumos.value)
+      await consumoService.reemplazar('RAMO', guardado.id, reglas)
+
       resetRamoForm()
       await cargarRamos()
+      await cargarConsumos()
+      await cargarInsumos()
     } catch (e) {
       ramoError.value = e instanceof Error ? e.message : 'Error al guardar ramo'
     } finally {
@@ -110,6 +136,15 @@ export const useNegocioStore = defineStore('negocio', () => {
       idColorFlor: d.colorFlor.id,
       cantidad: d.cantidad,
     }))
+    ramoFormColoresIds.value = (ramo.colores ?? []).map(c => c.id)
+    ramoFormAdicionesIds.value = (ramo.adiciones ?? []).map(a => a.inventarioId)
+    ramoFormConsumos.value = consumos.value
+      .filter(c => c.ramoId === ramo.id)
+      .map(c => ({
+        inventarioInsumoId: c.inventarioInsumoId,
+        cantidad: c.cantidad,
+        descripcion: c.descripcion ?? '',
+      }))
   }
 
   async function eliminarRamo(id: number) {
@@ -192,7 +227,7 @@ export const useNegocioStore = defineStore('negocio', () => {
   }
 
   /* ─── Sección C: Opciones personalizadas ─── */
-  const opcionSeleccionada = ref<'color' | 'flor' | null>('flor')
+  const opcionSeleccionada = ref<'color' | 'flor' | 'base' | null>('flor')
 
   /* Colores */
   const colores = ref<ColorFlor[]>([])
@@ -269,6 +304,8 @@ export const useNegocioStore = defineStore('negocio', () => {
   const florFormPorcentaje = ref<number | null>(null)
   const florFormIcono = ref<string | null>(null)
   const florFormIconoColor = ref<string | null>(null)
+  const florFormPrecios = ref<Array<{ cantidad: number | null; precio: number | null }>>([])
+  const florFormConsumos = ref<ReglaConsumoForm[]>([])
   const florEditandoId = ref<number | null>(null)
 
   const esEdicionFlor = computed(() => florEditandoId.value !== null)
@@ -280,6 +317,8 @@ export const useNegocioStore = defineStore('negocio', () => {
     florFormPorcentaje.value = null
     florFormIcono.value = null
     florFormIconoColor.value = null
+    florFormPrecios.value = []
+    florFormConsumos.value = []
   }
 
   async function cargarFlores() {
@@ -298,10 +337,15 @@ export const useNegocioStore = defineStore('negocio', () => {
     florLoading.value = true
     florError.value = null
     try {
+      const precios = florFormPrecios.value
+        .filter(p => p.cantidad != null && p.cantidad > 0 && p.precio != null && p.precio > 0)
+        .map(p => ({ cantidad: p.cantidad!, precio: p.precio! }))
+
       const payload: Record<string, unknown> = {
         descripcionFlor: florFormDescripcion.value,
         precioUnidad: florFormPrecio.value!,
         porcentajePorMayor: florFormPorcentaje.value!,
+        precios,
       }
       if (florFormIcono.value) {
         payload.icono = florFormIcono.value
@@ -309,13 +353,15 @@ export const useNegocioStore = defineStore('negocio', () => {
       if (florFormIconoColor.value) {
         payload.iconoColor = florFormIconoColor.value
       }
-      if (florEditandoId.value) {
-        await tipoFlorService.actualizar(florEditandoId.value, payload)
-      } else {
-        await tipoFlorService.crear(payload)
-      }
+      const guardada = florEditandoId.value
+        ? await tipoFlorService.actualizar(florEditandoId.value, payload)
+        : await tipoFlorService.crear(payload)
+
+      await consumoService.reemplazar('FLOR', guardada.id, reglasFormARequest(florFormConsumos.value))
+
       resetFlorForm()
       await cargarFlores()
+      await cargarConsumos()
       tiposFlorDisponibles.value = flores.value
     } catch (e) {
       florError.value = e instanceof Error ? e.message : 'Error al guardar flor'
@@ -331,6 +377,14 @@ export const useNegocioStore = defineStore('negocio', () => {
     florFormPorcentaje.value = flor.porcentajePorMayor
     florFormIcono.value = flor.icono ?? null
     florFormIconoColor.value = flor.iconoColor ?? null
+    florFormPrecios.value = (flor.precios ?? []).map(p => ({ cantidad: p.cantidad, precio: p.precio }))
+    florFormConsumos.value = consumos.value
+      .filter(c => c.tipoFlorId === flor.id)
+      .map(c => ({
+        inventarioInsumoId: c.inventarioInsumoId,
+        cantidad: c.cantidad,
+        descripcion: c.descripcion ?? '',
+      }))
   }
 
   async function eliminarFlor(id: number) {
@@ -351,6 +405,37 @@ export const useNegocioStore = defineStore('negocio', () => {
   const categoriasDisponibles = ref<CategoriaRamo[]>([])
   const tiposFlorDisponibles = ref<TipoFlor[]>([])
   const coloresDisponibles = ref<ColorFlor[]>([])
+  const insumos = ref<Inventario[]>([])
+  const consumos = ref<ReglaConsumo[]>([])
+  const recetaError = ref<string | null>(null)
+
+  async function cargarInsumos() {
+    try {
+      insumos.value = await inventarioService.listar()
+    } catch {
+      insumos.value = []
+    }
+  }
+
+  async function cargarConsumos() {
+    try {
+      consumos.value = await consumoService.listar()
+    } catch {
+      consumos.value = []
+    }
+  }
+
+  async function guardarReceta(ambito: AmbitoConsumo, referenciaId: number | null, reglas: ReglaConsumoForm[]): Promise<boolean> {
+    recetaError.value = null
+    try {
+      await consumoService.reemplazar(ambito, referenciaId, reglasFormARequest(reglas))
+      await Promise.all([cargarConsumos(), cargarInsumos()])
+      return true
+    } catch (e) {
+      recetaError.value = e instanceof Error ? e.message : 'Error al guardar la receta de consumo'
+      return false
+    }
+  }
 
   async function cargarCategoriasDisponibles() {
     categoriasDisponibles.value = await categoriaRamoService.listar()
@@ -395,6 +480,8 @@ export const useNegocioStore = defineStore('negocio', () => {
       cargarColores(),
       cargarFlores(),
       cargarDatosCompartidos(),
+      cargarInsumos(),
+      cargarConsumos(),
     ])
   }
 
@@ -402,6 +489,7 @@ export const useNegocioStore = defineStore('negocio', () => {
     ramos, ramoLoading, ramoError,
     ramoEditandoId, ramoFormNombre, ramoFormPrecio, ramoFormDescripcion,
     ramoFormFoto, ramoFormIdCategoria, ramoFormDisponible, ramoFormStock, ramoFormStockReservado, ramoFormDetalles,
+    ramoFormColoresIds, ramoFormAdicionesIds, ramoFormConsumos,
     esEdicionRamo,
     resetRamoForm, agregarLineaDetalle, eliminarLineaDetalle,
     cargarRamos, guardarRamo, editarRamo, eliminarRamo,
@@ -417,14 +505,15 @@ export const useNegocioStore = defineStore('negocio', () => {
     resetColForm,
     cargarColores, guardarColor, editarColor, eliminarColor,
     flores, florLoading, florError,
-    florFormDescripcion, florFormPrecio, florFormPorcentaje, florFormIcono, florFormIconoColor,
+    florFormDescripcion, florFormPrecio, florFormPorcentaje, florFormIcono, florFormIconoColor, florFormPrecios, florFormConsumos,
     florEditandoId, esEdicionFlor,
     resetFlorForm,
     cargarFlores, guardarFlor, editarFlor, eliminarFlor,
 
-    categoriasDisponibles, tiposFlorDisponibles, coloresDisponibles,
+    categoriasDisponibles, tiposFlorDisponibles, coloresDisponibles, insumos, consumos, recetaError,
     categoriasVisibles, categoriasDisponiblesVisibles, ramosVisibles,
     cargarDatosCompartidos, cargarTodo,
+    cargarInsumos, cargarConsumos, guardarReceta, reglasFormARequest,
     cargarCategoriasDisponibles, cargarTiposFlorDisponibles, cargarColoresDisponibles,
   }
 })

@@ -30,7 +30,9 @@
           <div v-else class="w-8 h-8 rounded-full border-2 border-[#7A4E2D]/30"></div>
           <Icon :icon="flor.icono || 'mdi:flower-tulip-outline'" class="text-3xl sm:text-4xl" :style="flor.iconoColor ? { color: flor.iconoColor } : {}" />
           <span class="text-[#7A4E2D] text-base sm:text-lg font-radley text-center">{{ flor.descripcionFlor }}</span>
-          <span class="text-[#7A4E2D] text-xs sm:text-sm font-lora">${{ flor.precioUnidad?.toFixed(2) }} c/u</span>
+          <span class="text-[#7A4E2D] text-xs sm:text-sm font-lora">
+            {{ flor.precios?.length ? `Desde $${Math.min(...flor.precios.map(p => Number(p.precio))).toFixed(2)} c/u` : `$${Number(flor.precioUnidad || 0).toFixed(2)} c/u` }}
+          </span>
         </div>
       </div>
 

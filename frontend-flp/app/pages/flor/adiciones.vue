@@ -41,24 +41,33 @@
 
           <div v-for="item in adicionesDisponibles" :key="item.id"
             class="flex items-center justify-between py-4 border-b border-[#FFEDE3] last:border-0"
+            :class="item.disponibleEfectivo === false ? 'opacity-60' : ''"
           >
             <div class="flex-1">
               <span class="text-[#7A4E2D] font-radley text-lg">{{ item.nombre }}</span>
               <p class="text-gray-500 text-sm">{{ item.descripcion }}</p>
-              <span class="text-[#7A4E2D] text-sm font-lora">${{ item.precioCosto?.toFixed(2) }}</span>
+              <span class="text-[#7A4E2D] text-sm font-lora">
+                ${{ Number(item.precioVenta ?? item.precioCosto ?? 0).toFixed(2) }} / {{ etiquetaUnidad(item.unidadMedida).toLowerCase() }}
+              </span>
+              <p v-if="item.disponibleEfectivo === false" class="text-red-500 text-xs mt-0.5">No disponible</p>
+              <p v-else-if="item.stockVendible != null" class="text-gray-400 text-xs mt-0.5">
+                Disponible: {{ item.stockVendible }} {{ etiquetaUnidad(item.unidadMedida).toLowerCase() }}
+              </p>
             </div>
 
             <div class="flex items-center gap-3">
               <button
+                :disabled="item.disponibleEfectivo === false"
                 @click="cambiarCantidad(item, -1)"
-                class="w-8 h-8 rounded-full bg-[#FFEDE3] text-[#7A4E2D] font-bold hover:bg-[#FFDCC8]"
+                class="w-8 h-8 rounded-full bg-[#FFEDE3] text-[#7A4E2D] font-bold hover:bg-[#FFDCC8] disabled:opacity-40"
               >−</button>
               <span class="text-[#7A4E2D] font-semibold text-lg w-8 text-center">
                 {{ obtenerCantidad(item) }}
               </span>
               <button
+                :disabled="item.disponibleEfectivo === false"
                 @click="cambiarCantidad(item, 1)"
-                class="w-8 h-8 rounded-full bg-[#FFEDE3] text-[#7A4E2D] font-bold hover:bg-[#FFDCC8]"
+                class="w-8 h-8 rounded-full bg-[#FFEDE3] text-[#7A4E2D] font-bold hover:bg-[#FFDCC8] disabled:opacity-40"
               >+</button>
             </div>
           </div>
@@ -87,6 +96,7 @@ definePageMeta({ layout: 'flor' })
 import { useRamoPersonalizadoStore } from '~/stores/ramoPersonalizado'
 import { floresApi } from '~/services/api-client'
 import { geminiApi } from '~/services/gemini.service'
+import { etiquetaUnidad } from '~/models/inventario.model'
 
 const store = useRamoPersonalizadoStore()
 const router = useRouter()
@@ -116,6 +126,7 @@ function obtenerCantidad(item) {
 }
 
 function cambiarCantidad(item, delta) {
+  if (item.disponibleEfectivo === false) return
   const existente = store.adiciones.find(a => a.id === item.id)
   if (existente) {
     const nueva = existente.cantidad + delta
@@ -130,7 +141,7 @@ function cambiarCantidad(item, delta) {
 }
 
 const subtotalFlores = computed(() =>
-  store.floresSeleccionadas.reduce((sum, f) => sum + (f.tipoFlor.precioUnidad || 0) * f.cantidad, 0)
+  store.floresSeleccionadas.reduce((sum, f) => sum + store.precioFlor(f.tipoFlor, f.cantidad) * f.cantidad, 0)
 )
 
 async function generarImagenIA() {

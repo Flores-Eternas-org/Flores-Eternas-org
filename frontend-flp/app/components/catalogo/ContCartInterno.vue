@@ -35,10 +35,10 @@
       </div>
 
       <!-- Items predefinidos -->
-      <template v-for="item in store.items" :key="item.ramo.id">
+      <template v-for="item in store.items" :key="item.lineaId">
         <div
           class="flex gap-3 items-center rounded-lg transition-colors"
-          :class="store.stockConflictos[item.ramo.id] ? 'bg-red-50 border border-red-200 px-2 py-2' : ''"
+          :class="store.stockConflictos[String(item.ramo.id)] ? 'bg-red-50 border border-red-200 px-2 py-2' : ''"
         >
           <div class="w-16 h-16 rounded-lg bg-bg-card flex items-center justify-center overflow-hidden flex-shrink-0">
             <img v-if="item.ramo.foto" :src="item.ramo.foto" :alt="item.ramo.nombre" class="w-full h-full object-cover" />
@@ -46,31 +46,35 @@
           </div>
           <div class="flex-1 min-w-0">
             <p class="text-sm font-medium text-text-primary truncate">{{ item.ramo.nombre }}</p>
-            <p class="text-xs text-text-primary/60">${{ formatoPrecio(item.ramo.precio) }} COP c/u</p>
+            <p v-if="item.colorRamo" class="text-xs text-text-primary/60">Color: {{ item.colorRamo }}</p>
+            <p v-for="adicion in item.adiciones" :key="adicion.inventarioId" class="text-xs text-text-primary/60">
+              + {{ adicion.cantidad }}x {{ adicion.nombre }} (${{ formatoPrecio(adicion.precioVenta) }})
+            </p>
+            <p class="text-xs text-text-primary/60">${{ formatoPrecio(store.precioItem(item)) }} COP c/u</p>
           </div>
           <div class="flex items-center gap-2">
-            <button class="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-text-primary/60 hover:border-gray-400 transition-colors" @click="store.cambiarCantidad(item.ramo.id, -1)">
+            <button class="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-text-primary/60 hover:border-gray-400 transition-colors" @click="store.cambiarCantidad(item.lineaId, -1)">
               <Icon icon="mdi:minus" class="text-sm" />
             </button>
             <span class="w-6 text-center text-sm font-medium">{{ item.cantidad }}</span>
             <button
               class="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-text-primary/60 hover:border-gray-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               :disabled="item.ramo.stockVendible != null && item.cantidad >= item.ramo.stockVendible"
-              @click="store.cambiarCantidad(item.ramo.id, 1)"
+              @click="store.cambiarCantidad(item.lineaId, 1)"
             >
               <Icon icon="mdi:plus" class="text-sm" />
             </button>
           </div>
-          <button class="text-text-primary/40 hover:text-red-500 transition-colors p-1" @click="store.eliminarItem(item.ramo.id)">
+          <button class="text-text-primary/40 hover:text-red-500 transition-colors p-1" @click="store.eliminarItem(item.lineaId)">
             <Icon icon="mdi:delete-outline" class="text-lg" />
           </button>
         </div>
         <p
-          v-if="store.stockConflictos[item.ramo.id]"
+          v-if="store.stockConflictos[String(item.ramo.id)]"
           class="text-xs text-red-600 flex items-center gap-1 -mt-2 px-2"
         >
           <Icon icon="mdi:alert-circle-outline" class="text-sm" />
-          Solicitaste {{ store.stockConflictos[item.ramo.id].solicitado }}, disponible: {{ store.stockConflictos[item.ramo.id].disponible }}.
+          Solicitaste {{ store.stockConflictos[String(item.ramo.id)].solicitado }}, disponible: {{ store.stockConflictos[String(item.ramo.id)].disponible }}.
         </p>
       </template>
 
@@ -116,7 +120,8 @@
         </div>
         <ul class="space-y-1 pl-6 list-disc">
           <li v-for="(conf, id) in store.stockConflictos" :key="id">
-            {{ conf.nombre || 'Producto' }}: solicitado {{ conf.solicitado }}, disponible {{ conf.disponible }}
+            <span v-if="conf.recurso === 'INSUMO'" class="font-medium">Insumo </span>
+            {{ conf.nombre || 'Producto' }}: solicitado {{ conf.solicitado }}<span v-if="conf.unidadMedida"> {{ unidadCorta(conf.unidadMedida) }}</span>, disponible {{ conf.disponible }}<span v-if="conf.unidadMedida"> {{ unidadCorta(conf.unidadMedida) }}</span>
           </li>
         </ul>
         <button
@@ -441,5 +446,21 @@ function handleSubmit() {
 
 function formatoPrecio(valor: number): string {
   return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(valor)
+}
+
+function unidadCorta(unidad: string): string {
+  const mapa: Record<string, string> = {
+    UNIDAD: 'und',
+    PAR: 'par',
+    HOJA: 'hojas',
+    METRO: 'm',
+    CENTIMETRO: 'cm',
+    GRAMO: 'g',
+    KILOGRAMO: 'kg',
+    MILILITRO: 'ml',
+    LITRO: 'L',
+    ROLLO: 'rollos',
+  }
+  return mapa[unidad] ?? unidad.toLowerCase()
 }
 </script>

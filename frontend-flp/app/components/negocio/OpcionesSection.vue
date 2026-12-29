@@ -12,7 +12,34 @@
         <option :value="null" disabled>Seleccione antes de visualizar</option>
         <option value="color">Color</option>
         <option value="flor">Flores</option>
+        <option value="base">Receta base personalizada</option>
       </select>
+    </div>
+
+    <!-- Modo Receta base personalizada -->
+    <div v-if="store.opcionSeleccionada === 'base'">
+      <p class="text-sm text-text-primary/70 mb-4">
+        Insumos que se consumen siempre al pedir un ramo personalizado, además del consumo de las flores y adiciones.
+      </p>
+      <div v-if="baseCargando" class="text-sm text-text-primary/60 py-4">Cargando receta base...</div>
+      <template v-else>
+        <RecetaConsumoEditor
+          v-model="baseReglas"
+          :insumos="store.insumos"
+          :disabled="baseGuardando"
+        />
+        <p v-if="baseError" class="text-red-600 text-sm mt-2">{{ baseError }}</p>
+        <div class="flex gap-2 mt-4">
+          <button
+            type="button"
+            :disabled="baseGuardando"
+            class="px-6 py-2 rounded-lg text-sm font-medium bg-btn-primary text-btn-primary-text hover:opacity-90 disabled:opacity-50"
+            @click="guardarBase"
+          >
+            {{ baseGuardando ? 'Guardando...' : 'Guardar receta base' }}
+          </button>
+        </div>
+      </template>
     </div>
 
     <!-- Modo Color -->
@@ -225,6 +252,60 @@
           <Icon :icon="store.florFormIcono" class="text-3xl" :style="iconoStyleVivo" />
           <span class="text-xs text-text-primary/50">Vista previa</span>
         </div>
+      </div>
+
+      <div class="mt-4 p-4 rounded-xl bg-bg-card/60 border border-border-soft/60">
+        <p class="text-sm font-medium text-text-primary">Precios por cantidad</p>
+        <p class="text-xs text-text-primary/60 mb-2">
+          Opcional. Si agregas cantidades, solo se aceptarán esas cantidades para esta flor y se usará el precio indicado.
+        </p>
+        <div v-for="(tier, idx) in store.florFormPrecios" :key="idx" class="flex items-end gap-2 mb-2">
+          <div class="w-28">
+            <label class="block text-xs text-text-primary/70 mb-1">Cantidad</label>
+            <input
+              v-model.number="tier.cantidad"
+              type="number"
+              min="1"
+              step="1"
+              class="w-full rounded-lg border border-border-soft bg-bg-input px-2 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-btn-primary"
+            />
+          </div>
+          <div class="w-36">
+            <label class="block text-xs text-text-primary/70 mb-1">Precio unitario</label>
+            <input
+              v-model.number="tier.precio"
+              type="number"
+              min="0"
+              class="w-full rounded-lg border border-border-soft bg-bg-input px-2 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-btn-primary"
+            />
+          </div>
+          <button
+            type="button"
+            class="mb-0.5 px-2 py-2 text-[#A52A2A] hover:text-[#7C1D1B] text-lg leading-none"
+            title="Eliminar cantidad"
+            @click="store.florFormPrecios.splice(idx, 1)"
+          >
+            <Icon icon="mdi:close" />
+          </button>
+        </div>
+        <button
+          type="button"
+          class="text-sm text-btn-primary-text underline hover:opacity-80"
+          @click="store.florFormPrecios.push({ cantidad: null, precio: null })"
+        >
+          + Añadir cantidad
+        </button>
+      </div>
+
+      <div class="mt-4 p-4 rounded-xl bg-bg-card/60 border border-border-soft/60">
+        <p class="text-sm font-medium text-text-primary">Consumo de insumos por unidad</p>
+        <p class="text-xs text-text-primary/60 mb-2">
+          Insumos que consume cada flor de este tipo (por cada unidad vendida).
+        </p>
+        <RecetaConsumoEditor
+          v-model="store.florFormConsumos"
+          :insumos="store.insumos"
+        />
       </div>
 
       <div class="flex gap-2 mt-3">
@@ -475,17 +556,64 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useNegocioStore } from '../../stores/negocio.store'
 import type { ColorFlor } from '../../models/color-flor.model'
 import type { TipoFlor } from '../../models/tipo-flor.model'
+import type { ReglaConsumoForm } from '../../models/consumo.model'
+import { consumoService } from '../../services/consumo-estandar.service'
 import { useToast } from '~/composables/useToast'
 import { formatoPrecio } from '~/utils/formatters'
+import RecetaConsumoEditor from '~/components/negocio/RecetaConsumoEditor.vue'
 
 const store = useNegocioStore()
 const toast = useToast()
 
 const vistaLista = ref<Record<'color' | 'flor', boolean>>({})
+
+/* ========= Receta base personalizada ========= */
+const baseReglas = ref<ReglaConsumoForm[]>([])
+const baseCargando = ref(false)
+const baseGuardando = ref(false)
+const baseError = ref<string | null>(null)
+
+async function cargarBase() {
+  baseCargando.value = true
+  baseError.value = null
+  try {
+    const reglas = await consumoService.listar({ ambito: 'BASE_PERSONALIZADO' })
+    baseReglas.value = reglas.map(r => ({
+      inventarioInsumoId: r.inventarioInsumoId,
+      cantidad: r.cantidad,
+      descripcion: r.descripcion ?? '',
+    }))
+  } catch (e) {
+    baseError.value = e instanceof Error ? e.message : 'Error al cargar la receta base'
+  } finally {
+    baseCargando.value = false
+  }
+}
+
+async function guardarBase() {
+  baseGuardando.value = true
+  baseError.value = null
+  const ok = await store.guardarReceta('BASE_PERSONALIZADO', null, baseReglas.value)
+  baseGuardando.value = false
+  if (!ok) {
+    baseError.value = store.recetaError ?? 'Error al guardar la receta base'
+    return
+  }
+  toast.success('Receta base guardada con éxito')
+}
+
+watch(() => store.opcionSeleccionada, (valor) => {
+  if (valor === 'base') cargarBase()
+})
+
+onMounted(() => {
+  if (store.insumos.length === 0) store.cargarInsumos()
+  if (store.consumos.length === 0) store.cargarConsumos()
+})
 
 /* ========= Color ========= */
 const colorSearch = ref('')

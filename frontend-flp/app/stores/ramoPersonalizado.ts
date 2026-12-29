@@ -31,6 +31,23 @@ export const useRamoPersonalizadoStore = defineStore('ramoPersonalizado', () => 
     floresSeleccionadas.value.reduce((sum, f) => sum + f.cantidad, 0)
   )
 
+  function cantidadInicial(tipoFlor: any): number {
+    const primero = tipoFlor?.precios?.[0]?.cantidad
+    return primero && primero > 0 ? primero : 1
+  }
+
+  function precioFlor(tipoFlor: any, cantidad: number): number {
+    if (Array.isArray(tipoFlor?.precios) && tipoFlor.precios.length > 0) {
+      const tier = tipoFlor.precios.find((p: any) => p.cantidad === cantidad)
+      return tier ? Number(tier.precio) : 0
+    }
+    return Number(tipoFlor?.precioUnidad ?? 0)
+  }
+
+  function precioAdicion(adicion: any): number {
+    return Number(adicion?.precioVenta ?? adicion?.precioCosto ?? 0)
+  }
+
   function isSelected(tipoFlorId: number): boolean {
     return floresSeleccionadas.value.some(f => f.tipoFlor.id === tipoFlorId)
   }
@@ -42,13 +59,13 @@ export const useRamoPersonalizadoStore = defineStore('ramoPersonalizado', () => 
       imagenUrl.value = ''
     } else {
       if (floresSeleccionadas.value.length >= 2) return
-      floresSeleccionadas.value.push({ tipoFlor, colorFlor: null, cantidad: 1 })
+      floresSeleccionadas.value.push({ tipoFlor, colorFlor: null, cantidad: cantidadInicial(tipoFlor) })
       imagenUrl.value = ''
     }
   }
 
   function agregarVariante(tipoFlor: any) {
-    floresSeleccionadas.value.push({ tipoFlor, colorFlor: null, cantidad: 1 })
+    floresSeleccionadas.value.push({ tipoFlor, colorFlor: null, cantidad: cantidadInicial(tipoFlor) })
   }
 
   function quitarVariante(index: number) {
@@ -88,10 +105,10 @@ export const useRamoPersonalizadoStore = defineStore('ramoPersonalizado', () => 
   function calcularTotal(): number {
     let total = 0
     for (const f of floresSeleccionadas.value) {
-      total += (f.tipoFlor.precioUnidad || 0) * f.cantidad
+      total += precioFlor(f.tipoFlor, f.cantidad) * f.cantidad
     }
     for (const adicion of adiciones.value) {
-      total += (adicion.precioCosto || 0) * adicion.cantidad
+      total += precioAdicion(adicion) * adicion.cantidad
     }
     return total
   }
@@ -110,6 +127,7 @@ export const useRamoPersonalizadoStore = defineStore('ramoPersonalizado', () => 
   return {
     floresSeleccionadas, adiciones, cedula, nombreCliente, telefono, direccionEntrega, imagenUrl, imagenGenerada, sesionToken,
     totalFlores,
+    cantidadInicial, precioFlor, precioAdicion,
     isSelected, toggleFlor, agregarVariante, quitarVariante, setColor, setCantidad,
     agregarAdicion, quitarAdicion, calcularTotal, resetear
   }

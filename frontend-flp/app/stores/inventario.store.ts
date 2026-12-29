@@ -1,14 +1,17 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { inventarioService } from '~/services/inventario.service'
-import type { Inventario } from '~/models/inventario.model'
+import type { Inventario, UnidadMedida } from '~/models/inventario.model'
+import { permiteDecimales } from '~/models/inventario.model'
 
 export const useInventarioStore = defineStore('inventario', () => {
 
   const nombre = ref('')
   const descripcion = ref('')
   const precioCosto = ref<number | null>(null)
+  const precioVenta = ref<number | null>(null)
   const stock = ref<number | null>(null)
+  const unidadMedida = ref<UnidadMedida>('UNIDAD')
 
   const editandoId = ref<number | null>(null)
   const esEdicion = computed(() => editandoId.value !== null)
@@ -33,34 +36,71 @@ export const useInventarioStore = defineStore('inventario', () => {
   function resetForm() {
 
     editandoId.value = null
-  
+
     nombre.value = ''
-  
+
     descripcion.value = ''
-  
+
     precioCosto.value = null
-  
+
+    precioVenta.value = null
+
     stock.value = null
+
+    unidadMedida.value = 'UNIDAD'
   }
+
   async function guardarProducto() {
 
     error.value = null
 
-    if (
-      precioCosto.value === null ||
-      stock.value === null
-    ) {
-      error.value = 'Debe ingresar precio y stock'
+    if (!nombre.value.trim()) {
+      error.value = 'Debe ingresar el nombre del producto'
       return
     }
-  
+
+    if (precioCosto.value === null || precioCosto.value < 0) {
+      error.value = 'Debe ingresar el precio de costo'
+      return
+    }
+
+    if (precioVenta.value !== null && precioVenta.value < 0) {
+      error.value = 'El precio de venta no puede ser negativo'
+      return
+    }
+
+    if (stock.value !== null) {
+      if (stock.value < 0) {
+        error.value = 'El stock no puede ser negativo'
+        return
+      }
+      if (editandoId.value) {
+        const actual = productos.value.find(p => p.id === editandoId.value)
+        const reservado = actual?.stockReservado ?? 0
+        if (stock.value < reservado) {
+          error.value = `El stock total no puede ser menor que el stock reservado activo (${reservado})`
+          return
+        }
+      }
+      if (!permiteDecimales(unidadMedida.value) && !Number.isInteger(stock.value)) {
+        error.value = 'Para esta unidad el stock debe ser un número entero'
+        return
+      }
+      if (permiteDecimales(unidadMedida.value) && Math.round(stock.value * 1000) !== stock.value * 1000) {
+        error.value = 'El stock admite máximo 3 decimales'
+        return
+      }
+    }
+
     const payload: Partial<Inventario> = {
       nombre: nombre.value,
       descripcion: descripcion.value,
       precioCosto: precioCosto.value,
-      stock: stock.value
+      precioVenta: precioVenta.value,
+      stock: stock.value,
+      unidadMedida: unidadMedida.value,
     }
-  
+
     try {
       if (editandoId.value) {
         await inventarioService.actualizar(
@@ -74,23 +114,27 @@ export const useInventarioStore = defineStore('inventario', () => {
       error.value = e instanceof Error ? e.message : 'Error al guardar el producto'
       return
     }
-  
+
     await cargarInventario()
-  
+
     resetForm()
   }
-  
+
   function editarProducto(producto: Inventario) {
 
     editandoId.value = producto.id
-  
+
     nombre.value = producto.nombre
-  
+
     descripcion.value = producto.descripcion
-  
+
     precioCosto.value = producto.precioCosto
-  
+
+    precioVenta.value = producto.precioVenta ?? null
+
     stock.value = producto.stock
+
+    unidadMedida.value = producto.unidadMedida ?? 'UNIDAD'
   }
 
   async function eliminarProducto(id: number) {
@@ -103,7 +147,7 @@ export const useInventarioStore = defineStore('inventario', () => {
       error.value = e instanceof Error ? e.message : 'Error al eliminar el producto'
       return
     }
-  
+
     await cargarInventario()
   }
 
@@ -115,7 +159,9 @@ export const useInventarioStore = defineStore('inventario', () => {
     nombre,
     descripcion,
     precioCosto,
+    precioVenta,
     stock,
+    unidadMedida,
 
     editandoId,
     esEdicion,

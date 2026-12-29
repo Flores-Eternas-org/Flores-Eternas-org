@@ -31,7 +31,9 @@
                 <Icon :icon="grupo.tipoFlor.icono || 'mdi:flower-tulip-outline'" class="text-3xl" :style="grupo.tipoFlor.iconoColor ? { color: grupo.tipoFlor.iconoColor } : {}" />
                 <div>
                   <h3 class="text-[#7A4E2D] text-lg font-radley">{{ grupo.tipoFlor.descripcionFlor }}</h3>
-                  <p class="text-[#7A4E2D] text-sm font-lora">${{ grupo.tipoFlor.precioUnidad?.toFixed(2) }} c/u</p>
+                  <p class="text-[#7A4E2D] text-sm font-lora">
+                    {{ grupo.tipoFlor.precios?.length ? `Desde $${precioDesde(grupo.tipoFlor).toFixed(2)} c/u` : `$${Number(grupo.tipoFlor.precioUnidad || 0).toFixed(2)} c/u` }}
+                  </p>
                 </div>
               </div>
 
@@ -55,15 +57,27 @@
                     </select>
                   </div>
 
-                  <div class="w-24">
+                  <div class="w-28">
                     <label class="block text-xs text-gray-500 mb-1">Cantidad</label>
+                    <select
+                      v-if="grupo.tipoFlor.precios?.length"
+                      :value="item.cantidad"
+                      @change="onCantidadChange(item, $event)"
+                      class="w-full border-2 border-[#FFEDE3] rounded-lg px-3 py-2 text-sm text-[#7A4E2D] focus:outline-none focus:border-[#7A4E2D] bg-white"
+                    >
+                      <option v-for="tier in grupo.tipoFlor.precios" :key="tier.cantidad" :value="tier.cantidad">
+                        {{ tier.cantidad }}
+                      </option>
+                    </select>
                     <input
+                      v-else
                       type="number"
                       min="1"
                       :value="item.cantidad"
                       @input="onCantidadChange(item, $event)"
                       class="w-full border-2 border-[#FFEDE3] rounded-lg px-3 py-2 text-sm text-[#7A4E2D] focus:outline-none focus:border-[#7A4E2D]"
                     />
+                    <p class="text-[11px] text-gray-500 mt-1">${{ store.precioFlor(grupo.tipoFlor, item.cantidad).toFixed(2) }} c/u</p>
                   </div>
 
                   <button
@@ -198,6 +212,11 @@ function onColorChange(item, e) {
 
 function onCantidadChange(item, e) {
   store.setCantidad(store.floresSeleccionadas.indexOf(item), Number(e.target.value))
+}
+
+function precioDesde(flor) {
+  if (!flor.precios?.length) return Number(flor.precioUnidad || 0)
+  return Math.min(...flor.precios.map(p => Number(p.precio)))
 }
 
 function irResumen() {

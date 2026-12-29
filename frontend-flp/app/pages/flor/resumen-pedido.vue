@@ -27,7 +27,7 @@
             </div>
           </div>
           <p class="text-[#7A4E2D] font-lora">
-            ${{ ((item.tipoFlor.precioUnidad || 0) * item.cantidad).toFixed(2) }}
+            ${{ (store.precioFlor(item.tipoFlor, item.cantidad) * item.cantidad).toFixed(2) }}
           </p>
         </div>
       </div>
@@ -38,7 +38,7 @@
           class="flex justify-between text-[#7A4E2D]"
         >
           <span>{{ adicion.nombre }} x{{ adicion.cantidad }}</span>
-          <span class="font-lora">${{ (adicion.precioCosto * adicion.cantidad).toFixed(2) }}</span>
+          <span class="font-lora">${{ (store.precioAdicion(adicion) * adicion.cantidad).toFixed(2) }}</span>
         </div>
       </div>
 
@@ -134,7 +134,7 @@
                 </div>
                 <p class="text-lg font-semibold text-[#7A4E2D]">Error</p>
               </div>
-              <p class="text-[#7A4E2D]/80 mb-4">{{ errorMsg }}</p>
+              <p class="text-[#7A4E2D]/80 mb-4 whitespace-pre-line">{{ errorMsg }}</p>
               <button @click="showError = false" class="w-full bg-[#7A4E2D] text-white px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-[#5E3A1F] transition">
                 Aceptar
               </button>
@@ -179,8 +179,9 @@ function sumarDiasHabiles(desde, dias) {
 }
 const minFechaStr = computed(() => sumarDiasHabiles(new Date(), 5))
 import { useRamoPersonalizadoStore } from '~/stores/ramoPersonalizado'
-import { apiClient } from '~/services/api-client'
+import { apiClient, ApiError } from '~/services/api-client'
 import { geminiApi } from '~/services/gemini.service'
+import { etiquetaUnidad } from '~/models/inventario.model'
 import { useToast } from '~/composables/useToast'
 
 const store = useRamoPersonalizadoStore()
@@ -240,11 +241,11 @@ const formValido = computed(() =>
 )
 
 const subtotalFlores = computed(() =>
-  store.floresSeleccionadas.reduce((sum, f) => sum + (f.tipoFlor.precioUnidad || 0) * f.cantidad, 0)
+  store.floresSeleccionadas.reduce((sum, f) => sum + store.precioFlor(f.tipoFlor, f.cantidad) * f.cantidad, 0)
 )
 
 const totalAdiciones = computed(() =>
-  store.adiciones.reduce((acc, a) => acc + (a.precioCosto * a.cantidad), 0)
+  store.adiciones.reduce((acc, a) => acc + store.precioAdicion(a) * a.cantidad, 0)
 )
 
 const totalGeneral = computed(() =>
@@ -350,6 +351,14 @@ async function generarImagenIA() {
   }
 }
 
+function formatearConflictos(detalles) {
+  return (detalles || []).map(d => {
+    const etiqueta = d.recurso === 'INSUMO' ? 'Insumo' : 'Producto'
+    const unidad = d.unidadMedida ? ` ${etiquetaUnidad(d.unidadMedida).toLowerCase()}` : ''
+    return `${etiqueta} ${d.nombre}: solicitaste ${d.solicitado}${unidad}, disponible ${d.disponible}${unidad}`
+  }).join('\n')
+}
+
 async function pagarAhora() {
   if (!validarFormulario()) return
   pagando.value = true
@@ -375,6 +384,17 @@ async function pagarAhora() {
   }))
 
   try {
+    const validacion = await apiClient.post('/api/catalogo/validar-stock', {
+      floresPersonalizadas: flores,
+      adicionesPersonalizadas: adiciones,
+    })
+    if (validacion && validacion.disponible === false) {
+      const detalle = formatearConflictos(validacion.conflictos || [])
+      errorMsg.value = `Algunos productos ya no están disponibles en la cantidad solicitada.${detalle ? '\n' + detalle : ''}`
+      showError.value = true
+      return
+    }
+
     const res = await apiClient.post('/api/pagos/wompi/iniciar', {
       nombreCliente: form.nombre,
       emailCliente: form.email,
@@ -423,7 +443,12 @@ async function pagarAhora() {
       router.push('/pago/resultado?estado=APROBADO&ref=' + res.pedidoId)
     }
   } catch (e) {
-    errorMsg.value = e instanceof Error ? e.message : 'Error al procesar el pago. Intenta nuevamente.'
+    if (e instanceof ApiError && e.status === 409 && e.codigo === 'STOCK_INSUFICIENTE' && e.detalles?.length) {
+      const detalle = formatearConflictos(e.detalles)
+      errorMsg.value = `${e.message || 'Algunos insumos ya no están disponibles en la cantidad solicitada.'}${detalle ? '\n' + detalle : ''}`
+    } else {
+      errorMsg.value = e instanceof Error ? e.message : 'Error al procesar el pago. Intenta nuevamente.'
+    }
     showError.value = true
   } finally {
     pagando.value = false

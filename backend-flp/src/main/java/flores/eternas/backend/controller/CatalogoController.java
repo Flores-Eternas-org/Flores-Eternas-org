@@ -1,6 +1,8 @@
 package flores.eternas.backend.controller;
 
 import flores.eternas.backend.dto.*;
+import flores.eternas.backend.exception.StockInsuficienteException;
+import flores.eternas.backend.services.PedidoService;
 import flores.eternas.backend.services.RamoService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -14,9 +16,11 @@ import java.util.Map;
 public class CatalogoController {
 
     private final RamoService ramoService;
+    private final PedidoService pedidoService;
 
-    public CatalogoController(RamoService ramoService) {
+    public CatalogoController(RamoService ramoService, PedidoService pedidoService) {
         this.ramoService = ramoService;
+        this.pedidoService = pedidoService;
     }
 
     @GetMapping
@@ -50,6 +54,23 @@ public class CatalogoController {
     public ResponseEntity<List<FlorDisponibleDTO>> listarFloresDisponibles() {
         List<FlorDisponibleDTO> flores = ramoService.listarFloresDisponibles();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(flores);
+    }
+
+    /**
+     * Revalida disponibilidad de ramos e insumos para un carrito sin crear pedido
+     * ni reservas. Expuesto públicamente para el flujo de compra.
+     *
+     * @param request datos del carrito
+     * @return disponibilidad y lista de conflictos con recurso, cantidades y unidad
+     * @author santiago
+     */
+    @PostMapping("/validar-stock")
+    public ResponseEntity<ValidarStockResponseDTO> validarStock(@RequestBody(required = false) PedidoRequestDTO request) {
+        List<StockInsuficienteException.DetalleStockInsuficiente> conflictos =
+                pedidoService.validarStockPedido(request);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new ValidarStockResponseDTO(conflictos.isEmpty(), conflictos));
     }
 
     @PostMapping("/seed")

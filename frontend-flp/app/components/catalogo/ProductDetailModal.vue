@@ -55,9 +55,14 @@
                 </h2>
 
                 <!-- Precio -->
-                <p class="text-2xl font-bold text-text-primary">
-                  ${{ formatoPrecio(producto.precioRamo) }} <span class="text-sm font-normal text-text-primary/50">COP</span>
-                </p>
+                <div>
+                  <p class="text-2xl font-bold text-text-primary">
+                    ${{ formatoPrecio(precioUnitario) }} <span class="text-sm font-normal text-text-primary/50">COP</span>
+                  </p>
+                  <p v-if="adicionesSeleccionadasLista.length > 0" class="text-xs text-text-primary/50">
+                    Incluye adiciones seleccionadas
+                  </p>
+                </div>
 
                 <!-- Descripción -->
                 <div v-if="producto.descripcionRamo" class="text-[15px] text-text-primary/70 leading-relaxed">
@@ -82,17 +87,84 @@
                   </div>
                 </div>
 
+                <!-- Colores disponibles -->
+                <div v-if="producto.colores && producto.colores.length > 0">
+                  <p class="text-sm font-medium text-text-primary mb-2 flex items-center gap-1.5">
+                    <Icon icon="mdi:palette-outline" class="text-base text-text-primary/50" />
+                    Color del ramo
+                    <span class="text-xs font-normal text-red-400">*</span>
+                  </p>
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      v-for="color in producto.colores"
+                      :key="color.id"
+                      type="button"
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors"
+                      :class="colorSeleccionadoId === color.id ? 'border-btn-primary bg-btn-primary/10 text-text-primary font-medium' : 'border-border-soft text-text-primary/70 hover:border-btn-primary/60'"
+                      @click="colorSeleccionadoId = color.id"
+                    >
+                      <span class="w-2.5 h-2.5 rounded-full" :class="colorDotClass(color.descripcionColor)" />
+                      {{ color.descripcionColor }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Adiciones opcionales -->
+                <div v-if="producto.adiciones && producto.adiciones.length > 0">
+                  <p class="text-sm font-medium text-text-primary mb-2 flex items-center gap-1.5">
+                    <Icon icon="mdi:plus-circle-outline" class="text-base text-text-primary/50" />
+                    Adiciones opcionales
+                  </p>
+                  <div class="space-y-2">
+                    <div
+                      v-for="adicion in producto.adiciones"
+                      :key="adicion.inventarioId"
+                      class="flex items-center justify-between gap-3 rounded-lg border border-border-soft/70 px-3 py-2"
+                    >
+                      <div class="min-w-0">
+                        <p class="text-sm text-text-primary truncate">{{ adicion.nombre }}</p>
+                        <p class="text-xs text-text-primary/60">
+                          ${{ formatoPrecio(adicion.precioVenta) }} COP
+                          <span v-if="adicion.disponibleEfectivo === false" class="text-red-500"> · No disponible</span>
+                        </p>
+                      </div>
+                      <div class="flex items-center gap-2 flex-shrink-0">
+                        <button
+                          type="button"
+                          class="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-text-primary/60 hover:border-gray-400 disabled:opacity-40"
+                          :disabled="adicion.disponibleEfectivo === false || cantidadAdicion(adicion.inventarioId) <= 0"
+                          @click="cambiarAdicion(adicion, -1)"
+                        >
+                          <Icon icon="mdi:minus" class="text-sm" />
+                        </button>
+                        <span class="w-6 text-center text-sm font-medium">{{ cantidadAdicion(adicion.inventarioId) }}</span>
+                        <button
+                          type="button"
+                          class="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center text-text-primary/60 hover:border-gray-400 disabled:opacity-40"
+                          :disabled="adicion.disponibleEfectivo === false || cantidadAdicion(adicion.inventarioId) >= maxAdicion(adicion)"
+                          @click="cambiarAdicion(adicion, 1)"
+                        >
+                          <Icon icon="mdi:plus" class="text-sm" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 <!-- Stock -->
                 <p v-if="producto.stock != null" class="text-xs text-text-primary/40">
-                  {{ disponibleEfectivo ? `${producto.stockVendible ?? Math.max(0, producto.stock - (producto.stockReservado ?? 0))} disponibles` : 'Sin stock' }}
+                  {{ disponibleEfectivo ? `${producto.stockVendible ?? Math.max(0, producto.stock - (producto.stockReservado ?? 0))} unidades disponibles` : 'Sin stock' }}
                 </p>
               </div>
 
               <!-- Add to cart -->
               <div class="border-t border-border-soft/60 px-6 md:px-8 py-4">
+                <p v-if="requiereColor && colorSeleccionadoId == null" class="text-xs text-amber-600 mb-2 text-center">
+                  Selecciona un color para continuar
+                </p>
                 <button
-                  class="w-full flex items-center justify-center gap-2.5 bg-btn-primary text-btn-primary-text px-5 py-3 rounded-xl text-[15px] font-semibold hover:opacity-90 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm hover:shadow-md active:scale-[0.98]"
-                  :disabled="!disponibleEfectivo"
+                  class="w-full flex items-center justify-center gap-2 bg-btn-primary text-btn-primary-text px-5 py-3 rounded-xl text-[15px] font-semibold hover:opacity-90 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm hover:shadow-md active:scale-[0.98]"
+                  :disabled="!puedeAgregar"
                   @click="agregarAlCarrito"
                 >
                   <Icon :icon="disponibleEfectivo ? 'mdi:cart-outline' : 'mdi:package-variant-closed'" class="text-lg" />
@@ -111,7 +183,7 @@
 import { computed, ref, watch } from 'vue'
 import { ramoService } from '../../services/ramo.service'
 import { useCartStore } from '../../stores/cart.store'
-import type { RamoResponse } from '../../models/ramo.model'
+import type { RamoAdicion, RamoResponse } from '../../models/ramo.model'
 
 const props = defineProps<{
   productoId: number | null
@@ -127,10 +199,35 @@ const cargando = ref(false)
 const error = ref('')
 const producto = ref<RamoResponse | null>(null)
 const imgError = ref(false)
+const colorSeleccionadoId = ref<number | null>(null)
+const adicionesSeleccionadas = ref<Record<number, number>>({})
 const disponibleEfectivo = computed(() => {
   if (!producto.value) return false
   return producto.value.disponibleEfectivo ?? producto.value.disponible
 })
+
+const requiereColor = computed(() => (producto.value?.colores?.length ?? 0) > 0)
+
+const adicionesSeleccionadasLista = computed(() => {
+  if (!producto.value?.adiciones) return []
+  return producto.value.adiciones
+    .map(a => ({
+      inventarioId: a.inventarioId,
+      nombre: a.nombre,
+      precioVenta: a.precioVenta,
+      cantidad: adicionesSeleccionadas.value[a.inventarioId] ?? 0,
+    }))
+    .filter(a => a.cantidad > 0)
+})
+
+const precioUnitario = computed(() => {
+  const base = producto.value?.precioRamo ?? 0
+  return base + adicionesSeleccionadasLista.value.reduce((sum, a) => sum + a.precioVenta * a.cantidad, 0)
+})
+
+const puedeAgregar = computed(() =>
+  disponibleEfectivo.value && (!requiereColor.value || colorSeleccionadoId.value != null)
+)
 
 watch(() => props.productoId, async (id) => {
   if (id == null) {
@@ -142,6 +239,8 @@ watch(() => props.productoId, async (id) => {
   error.value = ''
   producto.value = null
   imgError.value = false
+  colorSeleccionadoId.value = null
+  adicionesSeleccionadas.value = {}
   try {
     producto.value = await ramoService.obtener(id)
   } catch (e) {
@@ -156,8 +255,31 @@ function cerrar() {
   emit('close')
 }
 
+function cantidadAdicion(inventarioId: number): number {
+  return adicionesSeleccionadas.value[inventarioId] ?? 0
+}
+
+function maxAdicion(adicion: RamoAdicion): number {
+  if (adicion.stockVendible != null && adicion.stockVendible > 0) {
+    return Math.max(1, Math.floor(adicion.stockVendible))
+  }
+  return 99
+}
+
+function cambiarAdicion(adicion: RamoAdicion, delta: number) {
+  if (adicion.disponibleEfectivo === false) return
+  const actual = cantidadAdicion(adicion.inventarioId)
+  const nueva = Math.min(maxAdicion(adicion), Math.max(0, actual + delta))
+  if (nueva <= 0) {
+    delete adicionesSeleccionadas.value[adicion.inventarioId]
+  } else {
+    adicionesSeleccionadas.value[adicion.inventarioId] = nueva
+  }
+}
+
 function agregarAlCarrito() {
-  if (!producto.value || !disponibleEfectivo.value) return
+  if (!producto.value || !puedeAgregar.value) return
+  const color = producto.value.colores?.find(c => c.id === colorSeleccionadoId.value) ?? null
   store.agregarItem({
     id: producto.value.id,
     nombre: producto.value.nombreRamo,
@@ -165,6 +287,10 @@ function agregarAlCarrito() {
     precio: producto.value.precioRamo,
     stockVendible: producto.value.stockVendible,
     disponibleEfectivo: disponibleEfectivo.value,
+  }, {
+    colorId: color?.id ?? null,
+    colorRamo: color?.descripcionColor ?? null,
+    adiciones: adicionesSeleccionadasLista.value,
   })
   cerrar()
 }

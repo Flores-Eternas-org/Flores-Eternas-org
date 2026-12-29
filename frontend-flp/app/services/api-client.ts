@@ -3,10 +3,13 @@ const TOKEN_KEY = 'flp_admin_token'
 const cache = new Map<string, { data: any; expiry: number }>()
 
 export type StockDetalle = {
-  ramoId: number
+  recurso?: 'RAMO' | 'INSUMO'
+  ramoId?: number
+  inventarioId?: number
   nombre: string
   solicitado: number
   disponible: number
+  unidadMedida?: string
 }
 
 export class ApiError extends Error {

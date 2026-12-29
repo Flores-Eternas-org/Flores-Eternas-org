@@ -4,6 +4,7 @@ import flores.eternas.backend.dto.ComposicionRamoDTO;
 import flores.eternas.backend.dto.CrearPedidoRequest;
 import flores.eternas.backend.dto.PedidoRequestDTO;
 import flores.eternas.backend.dto.PedidoResponseDTO;
+import flores.eternas.backend.exception.StockInsuficienteException;
 import flores.eternas.backend.exception.ValidacionException;
 import flores.eternas.backend.model.*;
 import flores.eternas.backend.model.enums.Estado;
@@ -18,9 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -470,6 +473,153 @@ public class PedidoService {
         reservaInsumoService.reservarParaPedido(pedido.getId(), consumoInsumos);
 
         return pedido;
+    }
+
+    /**
+     * Calcula conflictos de disponibilidad de ramos e insumos para un carrito sin
+     * crear pedido ni reservas. Usa la misma lógica de consumo y reservas vigentes
+     * que la creación real del pedido.
+     *
+     * @param request datos del carrito (items y/o flores/adiciones personalizadas)
+     * @return lista de detalles de stock insuficiente (vacía si todo está disponible)
+     * @author santiago
+     */
+    @Transactional(readOnly = true)
+    public List<StockInsuficienteException.DetalleStockInsuficiente> validarStockPedido(PedidoRequestDTO request) {
+        Map<Long, Integer> cantidadesPorRamo = new LinkedHashMap<>();
+        Map<Long, BigDecimal> consumoInsumos = new LinkedHashMap<>();
+
+        if (request != null) {
+            if (request.getItems() != null) {
+                for (PedidoRequestDTO.ItemPedidoDTO itemReq : request.getItems()) {
+                    if (itemReq == null || itemReq.getIdRamo() == null) {
+                        throw new ValidacionException("Cada ítem del pedido debe indicar un ramo válido.");
+                    }
+                    if (itemReq.getCantidad() == null || itemReq.getCantidad() <= 0) {
+                        throw new ValidacionException("La cantidad de cada ramo debe ser mayor a cero.");
+                    }
+                    Ramo ramo = ramoRepository.findById(itemReq.getIdRamo())
+                            .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado: " + itemReq.getIdRamo()));
+
+                    if (itemReq.getColorId() != null) {
+                        colorFlorRepository.findById(itemReq.getColorId())
+                                .orElseThrow(() -> new EntityNotFoundException("Color no encontrado: " + itemReq.getColorId()));
+                        if (!ramoColorRepository.existsByRamoIdAndColorFlorId(ramo.getId(), itemReq.getColorId())) {
+                            throw new ValidacionException("El color seleccionado no está disponible para este ramo.");
+                        }
+                    }
+
+                    cantidadesPorRamo.merge(ramo.getId(), itemReq.getCantidad(), Integer::sum);
+                    consumoEstandarService.calcularConsumoRamo(ramo.getId(), itemReq.getCantidad())
+                            .forEach((insumoId, cantidadInsumo) ->
+                                    consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
+
+                    if (itemReq.getAdiciones() != null) {
+                        for (PedidoRequestDTO.AdicionRequest adiReq : itemReq.getAdiciones()) {
+                            if (adiReq == null || adiReq.getInventarioId() == null) {
+                                throw new ValidacionException("Cada adición debe indicar un insumo válido.");
+                            }
+                            int cantidadPorRamo = adiReq.getCantidad() != null ? adiReq.getCantidad() : 1;
+                            if (cantidadPorRamo <= 0) {
+                                throw new ValidacionException("La cantidad de cada adición debe ser mayor a cero.");
+                            }
+                            if (!ramoAdicionRepository.existsByRamoIdAndInventarioId(ramo.getId(), adiReq.getInventarioId())) {
+                                throw new ValidacionException("La adición seleccionada no está disponible para este ramo.");
+                            }
+                            inventarioRepository.findById(adiReq.getInventarioId())
+                                    .orElseThrow(() -> new EntityNotFoundException("Adición no encontrada: " + adiReq.getInventarioId()));
+                            int cantidadTotal = cantidadPorRamo * itemReq.getCantidad();
+                            consumoEstandarService.calcularConsumoAdicion(adiReq.getInventarioId(), cantidadTotal)
+                                    .forEach((insumoId, cantidadInsumo) ->
+                                            consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
+                        }
+                    }
+                }
+            }
+
+            boolean tienePersonalizados = request.getFloresPersonalizadas() != null
+                    && !request.getFloresPersonalizadas().isEmpty();
+            if (tienePersonalizados) {
+                Map<Long, Integer> cantidadesPorTipoFlor = new LinkedHashMap<>();
+                Map<Long, Integer> cantidadesPorAdicion = new LinkedHashMap<>();
+                for (CrearPedidoRequest.ItemFlorRequest florReq : request.getFloresPersonalizadas()) {
+                    if (florReq == null || florReq.getTipoFlorId() == null) {
+                        throw new ValidacionException("Cada flor debe indicar un tipo de flor válido.");
+                    }
+                    if (florReq.getCantidad() == null || florReq.getCantidad() <= 0) {
+                        throw new ValidacionException("La cantidad de cada flor debe ser mayor a cero.");
+                    }
+                    cantidadesPorTipoFlor.merge(florReq.getTipoFlorId(), florReq.getCantidad(), Integer::sum);
+                }
+                if (cantidadesPorTipoFlor.size() > 2) {
+                    throw new ValidacionException("Un ramo personalizado admite como máximo 2 tipos de flor.");
+                }
+                if (request.getAdicionesPersonalizadas() != null) {
+                    for (PedidoRequestDTO.AdicionRequest adicionReq : request.getAdicionesPersonalizadas()) {
+                        if (adicionReq == null || adicionReq.getInventarioId() == null) {
+                            throw new ValidacionException("Cada adición debe indicar un insumo válido.");
+                        }
+                        int cantidad = adicionReq.getCantidad() != null ? adicionReq.getCantidad() : 1;
+                        if (cantidad <= 0) {
+                            throw new ValidacionException("La cantidad de cada adición debe ser mayor a cero.");
+                        }
+                        inventarioRepository.findById(adicionReq.getInventarioId())
+                                .orElseThrow(() -> new EntityNotFoundException("Adición no encontrada: " + adicionReq.getInventarioId()));
+                        cantidadesPorAdicion.merge(adicionReq.getInventarioId(), cantidad, Integer::sum);
+                    }
+                }
+                consumoEstandarService.calcularConsumoPersonalizado(cantidadesPorTipoFlor, cantidadesPorAdicion, 1)
+                        .forEach((insumoId, cantidadInsumo) ->
+                                consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
+            }
+        }
+
+        List<StockInsuficienteException.DetalleStockInsuficiente> conflictos = new ArrayList<>();
+        Instant ahora = Instant.now();
+
+        List<Long> ramosIds = new ArrayList<>(cantidadesPorRamo.keySet());
+        Collections.sort(ramosIds);
+        for (Long ramoId : ramosIds) {
+            Ramo ramo = ramoRepository.findById(ramoId)
+                    .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado: " + ramoId));
+            int cantidad = cantidadesPorRamo.get(ramoId);
+            long reservado = reservaStockService.reservadoActivo(ramoId, ahora);
+            boolean disponible = reservaStockService.esDisponibleEfectivo(ramo, reservado);
+            Integer vendible = reservaStockService.stockVendible(ramo, reservado);
+            if (!disponible || (vendible != null && vendible < cantidad)) {
+                int disponibleFinal = disponible ? (vendible != null ? vendible : cantidad) : 0;
+                conflictos.add(StockInsuficienteException.DetalleStockInsuficiente.deRamo(
+                        ramoId, ramo.getNombreRamo(), cantidad, disponibleFinal));
+            }
+        }
+
+        List<Long> insumosIds = new ArrayList<>(consumoInsumos.keySet());
+        Collections.sort(insumosIds);
+        for (Long insumoId : insumosIds) {
+            BigDecimal cantidad = consumoInsumos.get(insumoId);
+            if (cantidad == null || cantidad.signum() <= 0) {
+                continue;
+            }
+            Inventario insumo = inventarioRepository.findById(insumoId)
+                    .orElseThrow(() -> new EntityNotFoundException("Insumo no encontrado: " + insumoId));
+            if (insumo.getStock() == null) {
+                continue;
+            }
+            BigDecimal reservado = reservaInsumoService.reservadoActivo(insumoId, ahora);
+            BigDecimal vendible = insumo.getStock().subtract(reservado).max(BigDecimal.ZERO);
+            boolean disponible = insumo.getEstado() == Estado.DISPONIBLE;
+            if (!disponible || vendible.compareTo(cantidad) < 0) {
+                conflictos.add(StockInsuficienteException.DetalleStockInsuficiente.deInsumo(
+                        insumoId,
+                        insumo.getNombreInventario(),
+                        cantidad,
+                        disponible ? vendible : BigDecimal.ZERO,
+                        insumo.getUnidadMedida()
+                ));
+            }
+        }
+
+        return conflictos;
     }
 
     @Transactional(readOnly = true)

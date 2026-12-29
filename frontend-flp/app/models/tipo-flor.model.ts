@@ -1,3 +1,9 @@
+export type TipoFlorPrecio = {
+  id?: number
+  cantidad: number
+  precio: number
+}
+
 export type TipoFlor = {
   id: number
   descripcionFlor: string
@@ -5,4 +11,5 @@ export type TipoFlor = {
   porcentajePorMayor: number
   icono?: string | null
   iconoColor?: string | null
+  precios?: TipoFlorPrecio[]
 }

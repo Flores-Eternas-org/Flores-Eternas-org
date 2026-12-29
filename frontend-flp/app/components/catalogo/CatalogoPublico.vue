@@ -99,18 +99,14 @@ function onScroll(nombre: string) {
   }
 }
 
-import { useCartStore } from '../../stores/cart.store'
-
-const cartStore = useCartStore()
-
 const selectedProductId = ref<number | null>(null)
 
 function abrirDetalle(id: number) {
   selectedProductId.value = id
 }
 
-function onAddToCart(producto: { id: number; nombre: string; foto: string; precio: number }) {
-  cartStore.agregarItem(producto)
+function onAddToCart(producto: { id: number }) {
+  abrirDetalle(producto.id)
 }
 
 onMounted(async () => {

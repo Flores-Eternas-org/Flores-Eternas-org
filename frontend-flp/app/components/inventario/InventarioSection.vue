@@ -7,35 +7,80 @@
       
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
 
-<input
-  v-model="store.nombre"
-  type="text"
-  placeholder="Nombre del producto"
-  class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
-/>
+<div>
+  <label class="block text-sm text-text-primary font-medium mb-1">Nombre del producto</label>
+  <input
+    v-model="store.nombre"
+    type="text"
+    placeholder="Nombre del producto"
+    class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
+  />
+</div>
 
-<input
-  v-model="store.descripcion"
-  type="text"
-  placeholder="Descripción"
-  class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
-/>
+<div>
+  <label class="block text-sm text-text-primary font-medium mb-1">Descripción</label>
+  <input
+    v-model="store.descripcion"
+    type="text"
+    placeholder="Descripción"
+    class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
+  />
+</div>
 
-<input
-  v-model.number="store.precioCosto"
-  type="number"
-  min="0"
-  placeholder="Precio costo"
-  class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
-/>
+<div>
+  <label class="block text-sm text-text-primary font-medium mb-1">Precio costo (COP)</label>
+  <input
+    v-model.number="store.precioCosto"
+    type="number"
+    min="0"
+    placeholder="Precio costo"
+    class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
+  />
+</div>
 
-<input
-  v-model.number="store.stock"
-  type="number"
-  min="0"
-  placeholder="Stock"
-  class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
-/>
+<div>
+  <label class="block text-sm text-text-primary font-medium mb-1">
+    Precio venta (COP)
+    <span class="text-xs text-text-primary/60 font-normal">(vacío = usa costo)</span>
+  </label>
+  <input
+    v-model.number="store.precioVenta"
+    type="number"
+    min="0"
+    placeholder="Precio venta"
+    class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
+  />
+</div>
+
+<div>
+  <label class="block text-sm text-text-primary font-medium mb-1">Unidad de medida</label>
+  <select
+    v-model="store.unidadMedida"
+    :disabled="unidadBloqueada"
+    class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2 disabled:opacity-60 disabled:cursor-not-allowed"
+  >
+    <option v-for="u in UNIDADES_MEDIDA" :key="u.value" :value="u.value">{{ u.label }}</option>
+  </select>
+  <p v-if="unidadBloqueada" class="text-xs text-amber-600 mt-1">
+    No puedes cambiar la unidad porque el insumo tiene recetas o reservas activas.
+  </p>
+</div>
+
+<div>
+  <label class="block text-sm text-text-primary font-medium mb-1">
+    Stock
+    <span class="text-xs text-text-primary/60 font-normal">(vacío = ilimitado)</span>
+  </label>
+  <input
+    type="number"
+    min="0"
+    :step="permiteDecimales(store.unidadMedida) ? 0.001 : 1"
+    :value="store.stock ?? ''"
+    placeholder="Sin control"
+    class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
+    @input="store.stock = ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value)"
+  />
+</div>
 
 </div>
 
@@ -94,9 +139,29 @@
             <p class="text-xs text-text-primary/70 truncate">{{ item.descripcion || '—' }}</p>
             <div class="text-xs text-text-primary/80 space-y-0.5">
               <div class="flex justify-between"><span class="text-text-primary/60">Costo</span><span class="font-medium">${{ item.precioCosto }}</span></div>
-              <div class="flex justify-between"><span class="text-text-primary/60">Stock</span><span class="font-medium">{{ item.stock }}</span></div>
+              <div class="flex justify-between"><span class="text-text-primary/60">Venta</span><span class="font-medium">${{ item.precioVenta ?? item.precioCosto }}</span></div>
+              <div class="flex justify-between"><span class="text-text-primary/60">Stock total</span><span class="font-medium">{{ stockTexto(item.stock) }} {{ abrevUnidad(item.unidadMedida) }}</span></div>
+              <div v-if="item.stock != null" class="flex justify-between"><span class="text-text-primary/60">Reservado</span><span class="font-medium">{{ stockTexto(item.stockReservado ?? 0) }}</span></div>
+              <div v-if="item.stock != null" class="flex justify-between"><span class="text-text-primary/60">Vendible</span><span class="font-medium">{{ stockTexto(item.stockVendible ?? 0) }}</span></div>
             </div>
-            <div class="flex justify-end gap-1 border-t border-border-soft/50 pt-2">
+            <div class="flex justify-between items-center gap-1 border-t border-border-soft/50 pt-2">
+              <span
+                v-if="item.disponibleEfectivo === false"
+                class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700"
+              >No disponible</span>
+              <span
+                v-else
+                class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700"
+              >Disponible</span>
+              <span class="flex gap-1">
+              <button
+                type="button"
+                @click="abrirReceta(item)"
+                class="px-2 py-1 text-sm text-text-primary hover:opacity-80"
+                title="Receta de consumo"
+              >
+                <Icon icon="mdi:receipt-text-outline" class="text-lg" />
+              </button>
               <button
                 @click="store.editarProducto(item)"
                 class="px-2 py-1 text-sm text-[#8C5A3C] hover:opacity-80"
@@ -111,6 +176,7 @@
               >
                 <Icon icon="mdi:delete-outline" class="text-lg" />
               </button>
+              </span>
             </div>
           </div>
         </div>
@@ -126,8 +192,16 @@
           >
             <span class="text-sm font-medium text-text-primary flex-1 truncate">{{ item.nombre }}</span>
             <span class="text-xs text-text-primary/70 flex-shrink-0 hidden md:block truncate max-w-[220px]">{{ item.descripcion || '—' }}</span>
-            <span class="text-xs text-text-primary/80 flex-shrink-0">${{ item.precioCosto }} · {{ item.stock }}</span>
+            <span class="text-xs text-text-primary/80 flex-shrink-0">Costo ${{ item.precioCosto }} · Venta ${{ item.precioVenta ?? item.precioCosto }} · {{ stockTexto(item.stock) }} {{ abrevUnidad(item.unidadMedida) }}</span>
             <span class="flex gap-1 flex-shrink-0">
+              <button
+                type="button"
+                @click="abrirReceta(item)"
+                class="px-2 py-1 text-sm text-text-primary hover:opacity-80"
+                title="Receta de consumo"
+              >
+                <Icon icon="mdi:receipt-text-outline" class="text-lg" />
+              </button>
               <button
                 @click="store.editarProducto(item)"
                 class="px-2 py-1 text-sm text-[#8C5A3C] hover:opacity-80"
@@ -183,6 +257,55 @@
           </div>
         </div>
       </div>
+
+      <!-- Modal receta de adición -->
+      <div
+        v-if="modalReceta"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+        @click.self="cerrarReceta"
+      >
+        <div class="bg-white rounded-xl p-6 max-w-xl w-full mx-4 shadow-xl max-h-[85vh] overflow-y-auto">
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div>
+              <h3 class="text-base font-semibold text-text-primary">Receta de consumo</h3>
+              <p class="text-xs text-text-primary/60">{{ modalReceta.nombre }}</p>
+            </div>
+            <button type="button" class="text-text-primary/50 hover:text-text-primary" @click="cerrarReceta">
+              <Icon icon="mdi:close" class="text-xl" />
+            </button>
+          </div>
+          <p class="text-xs text-text-primary/60 mb-4">
+            Define los insumos que consume cada unidad de esta adición. Si no hay receta, se descuenta el stock de la adición directamente.
+          </p>
+          <div v-if="recetaCargando" class="text-sm text-text-primary/60 py-6 text-center">Cargando receta...</div>
+          <template v-else>
+            <RecetaConsumoEditor
+              v-model="recetaReglas"
+              :insumos="store.productos"
+              :excluir-insumo-id="modalReceta.id"
+              :disabled="recetaGuardando"
+            />
+            <p v-if="recetaError" class="text-red-600 text-sm mt-3">{{ recetaError }}</p>
+            <div class="flex justify-end gap-2 mt-5">
+              <button
+                type="button"
+                @click="cerrarReceta"
+                class="px-4 py-2 rounded-lg text-sm bg-gray-200 text-gray-600 hover:bg-gray-300"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                :disabled="recetaGuardando"
+                class="px-4 py-2 rounded-lg text-sm bg-btn-primary text-btn-primary-text hover:opacity-90 disabled:opacity-50"
+                @click="guardarRecetaModal"
+              >
+                {{ recetaGuardando ? 'Guardando...' : 'Guardar receta' }}
+              </button>
+            </div>
+          </template>
+        </div>
+      </div>
   
     </div>
   </template>
@@ -190,10 +313,16 @@
   <script setup lang="ts">
   import { ref, computed, onMounted } from 'vue'
   import { useInventarioStore } from '~/stores/inventario.store'
+  import { useNegocioStore } from '~/stores/negocio.store'
   import { useToast } from '~/composables/useToast'
-  import type { Inventario } from '~/models/inventario.model'
+  import { consumoService } from '~/services/consumo-estandar.service'
+  import { UNIDADES_MEDIDA, permiteDecimales } from '~/models/inventario.model'
+  import type { Inventario, UnidadMedida } from '~/models/inventario.model'
+  import type { ReglaConsumoForm } from '~/models/consumo.model'
+  import RecetaConsumoEditor from '~/components/negocio/RecetaConsumoEditor.vue'
   
   const store = useInventarioStore()
+  const negocio = useNegocioStore()
   const toast = useToast()
 
   const busqueda = ref('')
@@ -201,8 +330,88 @@
   const guardando = ref(false)
   const modalEliminar = ref<Inventario | null>(null)
 
+  const modalReceta = ref<Inventario | null>(null)
+  const recetaReglas = ref<ReglaConsumoForm[]>([])
+  const recetaCargando = ref(false)
+  const recetaGuardando = ref(false)
+  const recetaError = ref<string | null>(null)
+
+  const unidadBloqueada = computed(() => {
+    if (!store.esEdicion || store.editandoId == null) return false
+    const actual = store.productos.find(p => p.id === store.editandoId)
+    const tieneReservas = (actual?.stockReservado ?? 0) > 0
+    const tieneRecetas = negocio.consumos.some(c =>
+      c.inventarioInsumoId === store.editandoId ||
+      c.inventarioAdicionId === store.editandoId
+    )
+    return tieneReservas || tieneRecetas
+  })
+
+  const UNIDADES_ABREV: Record<UnidadMedida, string> = {
+    UNIDAD: 'und',
+    PAR: 'par',
+    HOJA: 'hojas',
+    METRO: 'm',
+    CENTIMETRO: 'cm',
+    GRAMO: 'g',
+    KILOGRAMO: 'kg',
+    MILILITRO: 'ml',
+    LITRO: 'L',
+    ROLLO: 'rollos',
+  }
+
+  function abrevUnidad(unidad?: UnidadMedida | null): string {
+    return UNIDADES_ABREV[unidad ?? 'UNIDAD'] ?? 'und'
+  }
+
+  function stockTexto(valor: number | null | undefined): string {
+    if (valor == null) return '∞'
+    return new Intl.NumberFormat('es-CO', { maximumFractionDigits: 3 }).format(valor)
+  }
+
+  async function abrirReceta(item: Inventario) {
+    modalReceta.value = item
+    recetaReglas.value = []
+    recetaError.value = null
+    recetaCargando.value = true
+    try {
+      const reglas = await consumoService.listar({ ambito: 'ADICION', referenciaId: item.id })
+      recetaReglas.value = reglas.map(r => ({
+        inventarioInsumoId: r.inventarioInsumoId,
+        cantidad: r.cantidad,
+        descripcion: r.descripcion ?? '',
+      }))
+    } catch (e) {
+      recetaError.value = e instanceof Error ? e.message : 'Error al cargar la receta'
+    } finally {
+      recetaCargando.value = false
+    }
+  }
+
+  function cerrarReceta() {
+    if (recetaGuardando.value) return
+    modalReceta.value = null
+    recetaError.value = null
+  }
+
+  async function guardarRecetaModal() {
+    if (!modalReceta.value) return
+    recetaGuardando.value = true
+    recetaError.value = null
+    const ok = await negocio.guardarReceta('ADICION', modalReceta.value.id, recetaReglas.value)
+    recetaGuardando.value = false
+    if (!ok) {
+      recetaError.value = negocio.recetaError ?? 'Error al guardar la receta'
+      return
+    }
+    toast.success('Receta de consumo guardada con éxito')
+    modalReceta.value = null
+    await store.cargarInventario()
+  }
+
   onMounted(() => {
     store.cargarInventario()
+    negocio.cargarConsumos()
   })
 
   async function guardarProducto() {

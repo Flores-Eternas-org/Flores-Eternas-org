@@ -326,4 +326,45 @@ class RamoColorAdicionIntegrationTest {
         assertEquals(0, new BigDecimal("4").compareTo(cintaDespues.getStock()));
         assertEquals(0, new BigDecimal("10").compareTo(adicionDespues.getStock()));
     }
+
+    @Test
+    void testValidarStockSinConflictosNoCreaPedidoNiReservas() {
+        CategoriaRamo categoria = crearCategoria();
+        Inventario tarjeta = crearInsumo("Tarjeta Validar", UnidadMedida.UNIDAD, "10", "1000", "2500");
+        RamoResponseDTO ramo = ramoService.crear(ramoDto(categoria, "Ramo Validar", "50000",
+                List.of(), List.of(tarjeta.getId())));
+        long pedidosAntes = pedidoRepository.count();
+
+        var conflictos = pedidoService.validarStockPedido(pedidoRequest(ramo.getId(), 2, null,
+                List.of(adicionReq(tarjeta.getId(), 1))));
+
+        assertTrue(conflictos.isEmpty());
+        assertEquals(pedidosAntes, pedidoRepository.count());
+        assertEquals(0, BigDecimal.ZERO.compareTo(
+                reservaInsumoService.reservadoActivo(tarjeta.getId(), Instant.now())));
+    }
+
+    @Test
+    void testValidarStockDetectaConflictoDeInsumoConUnidad() {
+        CategoriaRamo categoria = crearCategoria();
+        Inventario tarjeta = crearInsumo("Tarjeta Escasa", UnidadMedida.UNIDAD, "1", "1000", "2500");
+        RamoResponseDTO ramo = ramoService.crear(ramoDto(categoria, "Ramo Escaso", "50000",
+                List.of(), List.of(tarjeta.getId())));
+        long pedidosAntes = pedidoRepository.count();
+
+        var conflictos = pedidoService.validarStockPedido(pedidoRequest(ramo.getId(), 2, null,
+                List.of(adicionReq(tarjeta.getId(), 1))));
+
+        assertEquals(1, conflictos.size());
+        var conflicto = conflictos.get(0);
+        assertEquals("INSUMO", conflicto.getRecurso());
+        assertEquals(tarjeta.getId(), conflicto.getInventarioId());
+        assertEquals(tarjeta.getNombreInventario(), conflicto.getNombre());
+        assertEquals(0, new BigDecimal("2").compareTo(new BigDecimal(conflicto.getSolicitado().toString())));
+        assertEquals(0, new BigDecimal("1").compareTo(new BigDecimal(conflicto.getDisponible().toString())));
+        assertEquals("UNIDAD", conflicto.getUnidadMedida());
+        assertEquals(pedidosAntes, pedidoRepository.count());
+        assertEquals(0, BigDecimal.ZERO.compareTo(
+                reservaInsumoService.reservadoActivo(tarjeta.getId(), Instant.now())));
+    }
 }

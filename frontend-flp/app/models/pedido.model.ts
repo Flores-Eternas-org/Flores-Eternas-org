@@ -1,4 +1,22 @@
+export type ConflictoStock = {
+  recurso?: 'RAMO' | 'INSUMO'
+  ramoId?: number
+  inventarioId?: number
+  nombre?: string
+  solicitado: number
+  disponible: number
+  unidadMedida?: string
+}
+
+export type AdicionCarrito = {
+  inventarioId: number
+  nombre: string
+  precioVenta: number
+  cantidad: number
+}
+
 export type ItemCarrito = {
+  lineaId: string
   ramo: {
     id: number
     nombre: string
@@ -8,6 +26,9 @@ export type ItemCarrito = {
     disponibleEfectivo?: boolean
   }
   cantidad: number
+  colorId?: number | null
+  colorRamo?: string | null
+  adiciones: AdicionCarrito[]
 }
 
 export type FlorPersonalizada = {
@@ -23,6 +44,8 @@ export type AdicionPersonalizada = {
   nombre: string
   cantidad: number
   precioCosto: number
+  precioVenta?: number | null
+  unidadMedida?: string
 }
 
 export type PersonalizadoCarrito = {
@@ -44,6 +67,8 @@ export type PedidoRequest = {
   items: Array<{
     idRamo: number
     cantidad: number
+    colorId?: number | null
+    adiciones?: Array<{ inventarioId: number; cantidad: number }>
   }>
   floresPersonalizadas?: Array<{
     tipoFlorId: number
@@ -82,7 +107,9 @@ export type PedidoResponse = {
     precioUnitario: number
     tipoFlor?: string
     colorFlor?: string
+    colorRamo?: string | null
     adicionesJson?: string
+    adiciones?: Array<{ nombre: string; cantidad: number; precioUnitario: number; subtotal: number }>
     flores?: Array<{ tipoFlor: string; color: string; cantidad: number }>
   }>
 }

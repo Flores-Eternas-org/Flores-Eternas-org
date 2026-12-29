@@ -416,6 +416,12 @@ const pedidosFiltrados = computed(() => {
                       <tr v-for="(item, idx) in pedido.items" :key="idx" class="border-b border-border-soft/50">
                         <td class="p-2">
                           <div>{{ item.nombreRamo || '—' }}</div>
+                          <div v-if="item.colorRamo" class="mt-1 text-xs text-text-primary/60 pl-2">
+                            Color del ramo: {{ item.colorRamo }}
+                          </div>
+                          <div v-for="(adicion, adidx) in (item.adiciones || [])" :key="adidx" class="mt-0.5 text-xs text-text-primary/60 pl-2">
+                            + {{ adicion.cantidad }}x {{ adicion.nombre }} (${{ formatoPrecio(adicion.precioUnitario) }})
+                          </div>
                           <div v-if="item.flores && item.flores.length > 0" class="mt-1 space-y-0.5">
                             <div v-for="(flor, fidx) in item.flores" :key="fidx" class="text-xs text-text-primary/60 pl-2">
                               └ {{ flor.cantidad }}x {{ flor.tipoFlor }}<span v-if="flor.color"> ({{ flor.color }})</span>

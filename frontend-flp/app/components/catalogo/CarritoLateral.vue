@@ -126,6 +126,10 @@ async function handleRealizarPedido() {
       items: store.items.map(i => ({
         idRamo: i.ramo.id,
         cantidad: i.cantidad,
+        colorId: i.colorId ?? undefined,
+        adiciones: i.adiciones.length > 0
+          ? i.adiciones.map(a => ({ inventarioId: a.inventarioId, cantidad: a.cantidad }))
+          : undefined,
       })),
       floresPersonalizadas: store.personalizados.length > 0
         ? store.personalizados.flatMap(p => p.flores.map(f2 => ({
@@ -187,7 +191,7 @@ async function handleRealizarPedido() {
   } catch (e) {
     if (e instanceof ApiError && e.status === 409 && e.codigo === 'STOCK_INSUFICIENTE' && e.detalles?.length) {
       store.registrarConflictos(e.detalles)
-      store.errorMsg = e.message || 'Algunos ramos ya no están disponibles en la cantidad solicitada.'
+      store.errorMsg = e.message || 'Algunos productos ya no están disponibles en la cantidad solicitada.'
       store.modoCheckout = 'cart'
     } else {
       store.errorMsg = e instanceof Error ? e.message : 'Error al procesar el pedido.'
