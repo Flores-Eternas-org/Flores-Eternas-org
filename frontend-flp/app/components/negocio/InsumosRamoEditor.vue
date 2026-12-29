@@ -18,16 +18,13 @@
           </option>
         </select>
       </div>
-      <div class="w-28">
+      <div class="w-36">
         <label class="block text-xs text-text-primary/70 mb-1">Cantidad</label>
-        <input
-          :value="regla.cantidad ?? ''"
-          type="number"
-          min="0"
-          :step="pasoCantidad(regla.inventarioInsumoId)"
+        <CantidadInput
+          :model-value="regla.cantidad"
+          :unidad="unidadDe(regla.inventarioInsumoId)"
           :disabled="disabled"
-          class="w-full rounded-lg border border-border-soft bg-bg-input px-2 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-btn-primary"
-          @input="actualizar(idx, { cantidad: ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value) })"
+          @update:model-value="actualizar(idx, { cantidad: $event })"
         />
       </div>
       <span class="text-xs text-text-primary/60 pb-2.5 w-16 shrink-0">{{ unidadTexto(regla.inventarioInsumoId) }}</span>
@@ -53,9 +50,10 @@
 </template>
 
 <script setup lang="ts">
-import { etiquetaUnidad, permiteDecimales } from '~/models/inventario.model'
-import type { Inventario } from '~/models/inventario.model'
+import { etiquetaUnidad } from '~/models/inventario.model'
+import type { Inventario, UnidadMedida } from '~/models/inventario.model'
 import type { ReglaConsumoForm } from '~/models/consumo.model'
+import CantidadInput from '~/components/ui/CantidadInput.vue'
 
 const props = withDefaults(defineProps<{
   modelValue: ReglaConsumoForm[]
@@ -74,13 +72,12 @@ function insumosFiltrados(idActual: number | null) {
   return props.insumos.filter(i => !usados.has(i.id))
 }
 
-function pasoCantidad(id: number | null): number | string {
-  const unidad = props.insumos.find(i => i.id === id)?.unidadMedida
-  return permiteDecimales(unidad) ? 0.001 : 1
+function unidadDe(id: number | null): UnidadMedida | null {
+  return props.insumos.find(i => i.id === id)?.unidadMedida ?? null
 }
 
 function unidadTexto(id: number | null): string {
-  const unidad = props.insumos.find(i => i.id === id)?.unidadMedida
+  const unidad = unidadDe(id)
   return unidad ? etiquetaUnidad(unidad).toLowerCase() : ''
 }
 

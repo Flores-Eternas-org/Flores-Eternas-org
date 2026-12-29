@@ -62,7 +62,7 @@ export const useNegocioStore = defineStore('negocio', () => {
 
   function reglasFormARequest(reglas: ReglaConsumoForm[]): ReglaConsumoRequest[] {
     return reglas
-      .filter(r => r.inventarioInsumoId != null && r.cantidad != null && r.cantidad > 0)
+      .filter(r => r.inventarioInsumoId != null && r.cantidad != null && Number.isFinite(r.cantidad) && r.cantidad > 0)
       .map(r => ({
         inventarioInsumoId: r.inventarioInsumoId!,
         cantidad: r.cantidad!,
@@ -422,14 +422,18 @@ export const useNegocioStore = defineStore('negocio', () => {
   }
 
   async function cargarDatosCompartidos() {
-    const [cats, tipos, cols] = await Promise.all([
-      categoriaRamoService.listar(),
-      tipoFlorService.listar(),
-      colorFlorService.listar(),
-    ])
-    categoriasDisponibles.value = cats
-    tiposFlorDisponibles.value = tipos
-    coloresDisponibles.value = cols
+    try {
+      const [cats, tipos, cols] = await Promise.all([
+        categoriaRamoService.listar(),
+        tipoFlorService.listar(),
+        colorFlorService.listar(),
+      ])
+      categoriasDisponibles.value = cats
+      tiposFlorDisponibles.value = tipos
+      coloresDisponibles.value = cols
+    } catch (e) {
+      console.error('Error al cargar datos compartidos:', e)
+    }
   }
 
   const categoriasVisibles = computed(() =>
@@ -459,6 +463,7 @@ export const useNegocioStore = defineStore('negocio', () => {
 
   async function cargarNegocio() {
     await Promise.all([
+      cargarRamos(),
       cargarCategorias(),
       cargarColores(),
       cargarFlores(),

@@ -1,14 +1,11 @@
 export type UnidadMedida =
   | 'UNIDAD'
-  | 'PAR'
+  | 'PLIEGO'
   | 'HOJA'
   | 'METRO'
   | 'CENTIMETRO'
   | 'GRAMO'
   | 'KILOGRAMO'
-  | 'MILILITRO'
-  | 'LITRO'
-  | 'ROLLO'
 
 export type EstadoInventario =
   | 'DISPONIBLE'
@@ -29,20 +26,17 @@ export const TIPOS_INSUMO: Array<{ value: TipoInsumo; label: string }> = [
 
 export const UNIDADES_MEDIDA: Array<{ value: UnidadMedida; label: string; decimales: boolean }> = [
   { value: 'UNIDAD', label: 'Unidad', decimales: false },
-  { value: 'PAR', label: 'Par', decimales: false },
+  { value: 'PLIEGO', label: 'Pliego', decimales: true },
   { value: 'HOJA', label: 'Hoja', decimales: true },
   { value: 'METRO', label: 'Metro', decimales: true },
   { value: 'CENTIMETRO', label: 'Centímetro', decimales: true },
   { value: 'GRAMO', label: 'Gramo', decimales: true },
   { value: 'KILOGRAMO', label: 'Kilogramo', decimales: true },
-  { value: 'MILILITRO', label: 'Mililitro', decimales: true },
-  { value: 'LITRO', label: 'Litro', decimales: true },
-  { value: 'ROLLO', label: 'Rollo', decimales: true },
 ]
 
 export function permiteDecimales(unidad?: UnidadMedida | null): boolean {
   if (!unidad) return false
-  return unidad !== 'UNIDAD' && unidad !== 'PAR'
+  return unidad !== 'UNIDAD'
 }
 
 export function etiquetaUnidad(unidad?: UnidadMedida | null): string {

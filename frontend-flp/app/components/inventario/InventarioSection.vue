@@ -82,15 +82,7 @@
           Stock
           <span class="text-xs text-text-primary/60 font-normal">(vacío = ilimitado)</span>
         </label>
-        <input
-          type="number"
-          min="0"
-          :step="permiteDecimales(store.unidadMedida) ? 0.001 : 1"
-          :value="store.stock ?? ''"
-          placeholder="Sin control"
-          class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2"
-          @input="store.stock = ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value)"
-        />
+        <CantidadInput v-model="store.stock" :unidad="store.unidadMedida" placeholder="Sin control" />
       </div>
     </div>
 
@@ -225,9 +217,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useInventarioStore } from '~/stores/inventario.store'
 import { useNegocioStore } from '~/stores/negocio.store'
 import { useToast } from '~/composables/useToast'
-import { TIPOS_INSUMO, UNIDADES_MEDIDA, permiteDecimales } from '~/models/inventario.model'
+import { TIPOS_INSUMO, UNIDADES_MEDIDA } from '~/models/inventario.model'
 import type { Inventario, UnidadMedida } from '~/models/inventario.model'
 import { formatoPrecio } from '~/utils/formatters'
+import CantidadInput from '~/components/ui/CantidadInput.vue'
 
 const store = useInventarioStore()
 const negocio = useNegocioStore()
@@ -246,8 +239,8 @@ const unidadBloqueada = computed(() => {
 })
 
 const UNIDADES_ABREV: Record<UnidadMedida, string> = {
-  UNIDAD: 'und', PAR: 'par', HOJA: 'hojas', METRO: 'm', CENTIMETRO: 'cm',
-  GRAMO: 'g', KILOGRAMO: 'kg', MILILITRO: 'ml', LITRO: 'L', ROLLO: 'rollos',
+  UNIDAD: 'und', PLIEGO: 'pliegos', HOJA: 'hojas', METRO: 'm', CENTIMETRO: 'cm',
+  GRAMO: 'g', KILOGRAMO: 'kg',
 }
 
 function abrevUnidad(unidad?: UnidadMedida | null): string {

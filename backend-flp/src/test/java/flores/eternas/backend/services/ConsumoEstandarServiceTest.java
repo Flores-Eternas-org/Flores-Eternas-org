@@ -107,6 +107,31 @@ class ConsumoEstandarServiceTest {
     }
 
     @Test
+    void testConsumoFraccionDePliegoParaGirasol() {
+        Inventario fomi = crearInsumo("Fomi", UnidadMedida.PLIEGO, "3", TipoInsumo.INSUMO);
+        Ramo ramo = crearRamo("Ramo Girasol");
+
+        consumoService.reemplazar("RAMO", ramo.getId(), List.of(regla(fomi, "0.05")));
+
+        Map<Long, BigDecimal> unRamo = consumoService.calcularConsumoRamo(ramo.getId(), 1);
+        assertCantidad(unRamo, fomi.getId(), "0.05");
+
+        Map<Long, BigDecimal> veinteRamos = consumoService.calcularConsumoRamo(ramo.getId(), 20);
+        assertCantidad(veinteRamos, fomi.getId(), "1");
+    }
+
+    @Test
+    void testConsumoFraccionDeHoja() {
+        Inventario papel = crearInsumo("Papel coreano", UnidadMedida.HOJA, "5", TipoInsumo.INSUMO);
+        Ramo ramo = crearRamo("Ramo Papel");
+
+        consumoService.reemplazar("RAMO", ramo.getId(), List.of(regla(papel, "0.25")));
+
+        Map<Long, BigDecimal> unRamo = consumoService.calcularConsumoRamo(ramo.getId(), 1);
+        assertCantidad(unRamo, papel.getId(), "0.25");
+    }
+
+    @Test
     void testRamoSinInsumosNoConsumeNada() {
         Ramo ramo = crearRamo("Ramo sin insumos");
         assertTrue(consumoService.calcularConsumoRamo(ramo.getId(), 1).isEmpty());

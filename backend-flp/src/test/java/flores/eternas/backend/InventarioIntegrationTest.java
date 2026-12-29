@@ -78,26 +78,29 @@ class InventarioIntegrationTest {
 
     @Test
     void testCrearHojaAdmiteFracciones() {
-        InventarioDTO dto = dto("Papel coreano", "0.06", "500");
+        InventarioDTO dto = dto("Papel coreano", "0.25", "500");
         dto.setUnidadMedida(UnidadMedida.HOJA);
 
         InventarioDTO creado = inventarioService.crear(dto);
 
-        assertEquals(0, new BigDecimal("0.06").compareTo(creado.getStock()));
+        assertEquals(0, new BigDecimal("0.25").compareTo(creado.getStock()));
+    }
+
+    @Test
+    void testCrearPliegoAdmiteFracciones() {
+        InventarioDTO dto = dto("Fomi", "0.05", "2000");
+        dto.setUnidadMedida(UnidadMedida.PLIEGO);
+
+        InventarioDTO creado = inventarioService.crear(dto);
+
+        assertEquals(UnidadMedida.PLIEGO, creado.getUnidadMedida());
+        assertEquals(0, new BigDecimal("0.05").compareTo(creado.getStock()));
     }
 
     @Test
     void testCrearUnidadDiscretaRechazaFracciones() {
         InventarioDTO dto = dto("Moño", "1.5", "3000");
         dto.setUnidadMedida(UnidadMedida.UNIDAD);
-
-        assertThrows(ValidacionException.class, () -> inventarioService.crear(dto));
-    }
-
-    @Test
-    void testCrearParRechazaFracciones() {
-        InventarioDTO dto = dto("Arete", "2.5", "3000");
-        dto.setUnidadMedida(UnidadMedida.PAR);
 
         assertThrows(ValidacionException.class, () -> inventarioService.crear(dto));
     }

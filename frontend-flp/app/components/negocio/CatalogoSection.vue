@@ -378,7 +378,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useNegocioStore } from '../../stores/negocio.store'
 import type { RamoResponse } from '../../models/ramo.model'
 import LineaDetalle from '~/components/negocio/LineaDetalle.vue'
@@ -390,11 +390,6 @@ const store = useNegocioStore()
 const toast = useToast()
 const fileInput = ref<HTMLInputElement | null>(null)
 const modalEliminar = ref<RamoResponse | null>(null)
-
-onMounted(() => {
-  if (store.insumos.length === 0) store.cargarInsumos()
-  if (store.consumos.length === 0) store.cargarConsumos()
-})
 
 watch(() => store.ramoEditandoId, () => {
   erroresVisibles.value = []

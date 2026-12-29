@@ -91,7 +91,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       if (res.status === 204) return undefined as T
       return res.json()
     } catch (e) {
-      if (attempt === 0 && method === 'GET' && !(e instanceof DOMException && e.name === 'AbortError')) {
+      if (attempt === 0 && method === 'GET' && !(e instanceof ApiError) && !(e instanceof DOMException && e.name === 'AbortError')) {
         await new Promise(r => setTimeout(r, 3000))
         continue
       }

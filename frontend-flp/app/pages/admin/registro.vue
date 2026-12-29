@@ -6,30 +6,22 @@
   Protegida por middleware: si ya hay sesión, redirige a /admin/dashboard.
 -->
 <template>
-  <div class="min-h-screen overflow-x-hidden" style="background-color: #FFFCF6;">
-    <header class="relative w-full overflow-hidden">
-      <img
-        src="/assets/images/adminlogin.jpg"
-        alt="Flores Eternas"
-        class="block w-full h-auto"
-      />
-      <div class="absolute inset-0 bg-black/10">
-        <nav class="max-w-6xl mx-auto flex items-center justify-between px-4 py-6 h-full">
-          <div class="flex-1" />
-        </nav>
-      </div>
-    </header>
+  <div class="relative min-h-screen w-full overflow-hidden">
+    <img
+      src="/assets/images/adminlogin.jpg"
+      alt=""
+      class="fixed inset-0 w-full h-full object-cover object-center"
+    />
+    <div class="fixed inset-0 bg-black/25" />
 
-    <div class="flex justify-center -mt-16 sm:-mt-24 lg:-mt-32 relative z-10">
+    <div class="relative z-10 min-h-screen flex flex-col items-center justify-center px-4 py-8">
       <img
         :src="logoUrl"
         alt="Flores Eternas"
-        class="h-40 sm:h-56 lg:h-72 object-contain"
+        class="h-28 sm:h-36 lg:h-44 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
       />
-    </div>
 
-    <main class="relative -mt-4 sm:-mt-6 px-4 pb-12">
-      <div class="max-w-sm mx-auto">
+      <main class="w-full max-w-sm mt-6 pb-4">
         <UiCard :elevated="true" :padding="8">
           <div class="max-w-xs mx-auto flex flex-col justify-center py-8">
             <form @submit.prevent="handleRegistro" class="space-y-8">
@@ -83,8 +75,8 @@
             </form>
           </div>
         </UiCard>
-      </div>
-    </main>
+      </main>
+    </div>
   </div>
 </template>
 

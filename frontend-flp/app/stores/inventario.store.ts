@@ -63,6 +63,10 @@ export const useInventarioStore = defineStore('inventario', () => {
     }
 
     if (stock.value !== null) {
+      if (!Number.isFinite(stock.value)) {
+        error.value = 'Ingresa una cantidad de stock válida'
+        return
+      }
       if (stock.value < 0) {
         error.value = 'El stock no puede ser negativo'
         return

@@ -448,15 +448,12 @@ function handleSubmit() {
 function unidadCorta(unidad: string): string {
   const mapa: Record<string, string> = {
     UNIDAD: 'und',
-    PAR: 'par',
+    PLIEGO: 'pliegos',
     HOJA: 'hojas',
     METRO: 'm',
     CENTIMETRO: 'cm',
     GRAMO: 'g',
     KILOGRAMO: 'kg',
-    MILILITRO: 'ml',
-    LITRO: 'L',
-    ROLLO: 'rollos',
   }
   return mapa[unidad] ?? unidad.toLowerCase()
 }
