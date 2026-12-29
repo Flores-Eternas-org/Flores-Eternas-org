@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -95,6 +96,11 @@ class ReservaInsumoIntegrationTest {
     void setUp() {
         sufijo = "-" + System.nanoTime();
         contador = 0;
+    }
+
+    @AfterEach
+    void limpiarRecetaBase() {
+        consumoService.reemplazar("BASE_PERSONALIZADO", null, List.of());
     }
 
     private String nombre(String base) {

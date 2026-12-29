@@ -24,23 +24,26 @@ public class FlorService {
     private final InventarioRepository inventarioRepository;
     private final InventarioService inventarioService;
     private final ConsumoEstandarService consumoEstandarService;
+    private final TipoFlorService tipoFlorService;
 
     public FlorService(
             TipoFlorRepository tipoFlorRepository,
             ColorFlorRepository colorFlorRepository,
             InventarioRepository inventarioRepository,
             InventarioService inventarioService,
-            ConsumoEstandarService consumoEstandarService) {
+            ConsumoEstandarService consumoEstandarService,
+            TipoFlorService tipoFlorService) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
         this.inventarioRepository = inventarioRepository;
         this.inventarioService = inventarioService;
         this.consumoEstandarService = consumoEstandarService;
+        this.tipoFlorService = tipoFlorService;
     }
 
     public List<TipoFlorDTO> obtenerTiposFlor() {
         return tipoFlorRepository.findAll().stream()
-                .map(flor -> new TipoFlorDTO(flor.getId(), flor.getDescripcionFlor(), flor.getPrecioUnidad(), flor.getPorcentajePorMayor(), flor.getIcono(), flor.getIconoColor()))
+                .map(tipoFlorService::toDTO)
                 .collect(Collectors.toList());
     }
 

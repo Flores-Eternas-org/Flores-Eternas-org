@@ -14,3 +14,11 @@ ALTER TABLE inventario
 UPDATE inventario
     SET precio_venta = precio_costo
     WHERE precio_venta IS NULL;
+
+CREATE TABLE IF NOT EXISTS tipo_flor_precio (
+    id_tipo_flor_precio BIGSERIAL PRIMARY KEY,
+    id_tipo_flor BIGINT NOT NULL REFERENCES tipo_flor(id_tipo_flor) ON DELETE CASCADE,
+    cantidad INTEGER NOT NULL,
+    precio NUMERIC(12,2) NOT NULL,
+    CONSTRAINT uq_tipo_flor_precio_cantidad UNIQUE (id_tipo_flor, cantidad)
+);

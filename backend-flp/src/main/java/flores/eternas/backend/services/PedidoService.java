@@ -44,6 +44,7 @@ public class PedidoService {
     private final ReservaStockService reservaStockService;
     private final ReservaInsumoService reservaInsumoService;
     private final ConsumoEstandarService consumoEstandarService;
+    private final TipoFlorService tipoFlorService;
 
     @Value("${frontend.url}")
     private String frontendUrl;
@@ -61,7 +62,8 @@ public class PedidoService {
             EmailService emailService,
             ReservaStockService reservaStockService,
             ReservaInsumoService reservaInsumoService,
-            ConsumoEstandarService consumoEstandarService) {
+            ConsumoEstandarService consumoEstandarService,
+            TipoFlorService tipoFlorService) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
         this.inventarioRepository = inventarioRepository;
@@ -75,6 +77,7 @@ public class PedidoService {
         this.reservaStockService = reservaStockService;
         this.reservaInsumoService = reservaInsumoService;
         this.consumoEstandarService = consumoEstandarService;
+        this.tipoFlorService = tipoFlorService;
     }
 
     @Transactional(readOnly = true)
@@ -121,9 +124,12 @@ public class PedidoService {
             TipoFlor tipoFlor = tipoFlorRepository.findById(florReq.getTipoFlorId())
                     .orElseThrow(() -> new RuntimeException("Tipo de flor no encontrado: " + florReq.getTipoFlorId()));
             cantidadesPorTipoFlor.merge(tipoFlor.getId(), florReq.getCantidad(), Integer::sum);
+            if (cantidadesPorTipoFlor.size() > 2) {
+                throw new ValidacionException("Un ramo personalizado admite como máximo 2 tipos de flor.");
+            }
 
-            BigDecimal subtotal = tipoFlor.getPrecioUnidad()
-                    .multiply(BigDecimal.valueOf(florReq.getCantidad()));
+            BigDecimal precioUnitario = tipoFlorService.resolverPrecioUnitario(tipoFlor, florReq.getCantidad());
+            BigDecimal subtotal = precioUnitario.multiply(BigDecimal.valueOf(florReq.getCantidad()));
             precioTotalFlores = precioTotalFlores.add(subtotal);
         }
 
@@ -319,6 +325,9 @@ public class PedidoService {
                     cantidadesPorTipoFlor.merge(florReq.getTipoFlorId(), florReq.getCantidad(), Integer::sum);
                 }
             }
+            if (cantidadesPorTipoFlor.size() > 2) {
+                throw new ValidacionException("Un ramo personalizado admite como máximo 2 tipos de flor.");
+            }
             if (request.getAdicionesPersonalizadas() != null) {
                 for (PedidoRequestDTO.AdicionRequest adicionReq : request.getAdicionesPersonalizadas()) {
                     if (adicionReq.getInventarioId() != null && adicionReq.getCantidad() != null) {
@@ -335,8 +344,8 @@ public class PedidoService {
                 TipoFlor tipoFlor = tipoFlorRepository.findById(florReq.getTipoFlorId())
                         .orElseThrow(() -> new RuntimeException("Tipo de flor no encontrado: " + florReq.getTipoFlorId()));
 
-                BigDecimal subtotal = tipoFlor.getPrecioUnidad()
-                        .multiply(BigDecimal.valueOf(florReq.getCantidad()));
+                BigDecimal precioUnitario = tipoFlorService.resolverPrecioUnitario(tipoFlor, florReq.getCantidad());
+                BigDecimal subtotal = precioUnitario.multiply(BigDecimal.valueOf(florReq.getCantidad()));
                 total = total.add(subtotal);
 
                 ColorFlor colorFlor = null;
