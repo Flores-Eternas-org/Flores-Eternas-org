@@ -86,11 +86,12 @@ public class InventarioService {
         TipoInsumo tipo = dto.getTipo() != null ? dto.getTipo() : (entity.getTipo() != null ? entity.getTipo() : TipoInsumo.INSUMO);
         validarDTO(dto, unidad, tipo);
 
-        if (unidad != unidadActual
-                && (consumoEstandarService.tieneRecetasActivas(id)
-                    || reservaInsumoService.tieneReservasActivas(id))) {
+        List<String> ramosQueUsan = consumoEstandarService.ramosQueUsanInsumo(id);
+        if (unidad != unidadActual && !ramosQueUsan.isEmpty()) {
             throw new ValidacionException(
-                    "No se puede cambiar la unidad de medida: el insumo tiene insumos de ramo o reservas activas");
+                    "No se puede cambiar la unidad de medida porque este insumo se usa en los ramos: "
+                            + String.join(", ", ramosQueUsan)
+                            + ". Quitalo de esos ramos primero.");
         }
 
         BigDecimal reservado = stockReservado(entity);
@@ -133,7 +134,8 @@ public class InventarioService {
         BigDecimal reservado = stockReservado(inventario);
         BigDecimal stock = inventario.getStock();
         BigDecimal vendible = stock == null ? null : stock.subtract(reservado).max(BigDecimal.ZERO);
-        boolean disponible = stock == null || vendible.compareTo(BigDecimal.ZERO) > 0;
+        boolean disponible = inventario.getEstado() == Estado.DISPONIBLE
+                && (stock == null || vendible.compareTo(BigDecimal.ZERO) > 0);
 
         return new InventarioDTO(
                 inventario.getId(),
@@ -147,7 +149,8 @@ public class InventarioService {
                 vendible,
                 disponible,
                 inventario.getEstado(),
-                inventario.getTipo()
+                inventario.getTipo(),
+                consumoEstandarService.ramosQueUsanInsumo(inventario.getId())
         );
     }
 

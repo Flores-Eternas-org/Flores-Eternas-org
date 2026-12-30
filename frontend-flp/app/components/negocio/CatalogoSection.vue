@@ -420,6 +420,8 @@ const camposInvalidos = computed(() => {
   if (store.ramoFormPrecio === null || store.ramoFormPrecio <= 0) map.precio = true
   if (store.ramoFormIdCategoria === null) map.categoria = true
   if (!store.ramoFormDetalles.some(d => d.idTipoFlor && d.idColorFlor && d.cantidad > 0)) map.detalles = true
+  if (store.ramoFormInsumos.some(r => r.inventarioInsumoId != null
+    && (r.cantidad == null || !Number.isFinite(r.cantidad) || r.cantidad <= 0))) map.insumos = true
   return map
 })
 
@@ -440,6 +442,7 @@ const erroresValidacion = computed(() => {
   if (camposInvalidos.value.precio) errores.push('El precio debe ser mayor a 0')
   if (camposInvalidos.value.categoria) errores.push('Selecciona una categoría')
   if (camposInvalidos.value.detalles) errores.push('Agrega al menos una flor con tipo, color y cantidad')
+  if (camposInvalidos.value.insumos) errores.push('Revisa las cantidades de los insumos usados en este ramo')
   if (store.ramoFormStock !== null) {
     if (!Number.isInteger(store.ramoFormStock) || store.ramoFormStock < 0) {
       errores.push('El stock debe ser un número entero mayor o igual a 0, o quedar vacío para stock ilimitado')

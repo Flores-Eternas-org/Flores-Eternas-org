@@ -106,6 +106,10 @@ async function handleRealizarPedido() {
     return
   }
   const datos = datosEntrega()
+  if (!esRetiro && (!datos.direccion || !datos.ciudad || !datos.region)) {
+    store.errorMsg = 'Completa la dirección, ciudad y departamento de entrega.'
+    return
+  }
 
   const stockOk = await store.revalidarStock()
   if (!stockOk) {

@@ -1,6 +1,7 @@
 package flores.eternas.backend.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import flores.eternas.backend.model.enums.Estado;
 import flores.eternas.backend.model.enums.UnidadMedida;
@@ -26,5 +27,6 @@ public class InventarioDTO {
     private boolean disponibleEfectivo;
     private Estado estado;
     private TipoInsumo tipo;
+    private List<String> ramosQueUsan;
 }
 

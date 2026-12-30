@@ -19,7 +19,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
-import flores.eternas.backend.dto.ConsumoEstandarDTO;
 import flores.eternas.backend.dto.PedidoRequestDTO;
 import flores.eternas.backend.dto.PedidoResponseDTO;
 import flores.eternas.backend.dto.RamoAdicionDTO;
@@ -62,9 +61,6 @@ class RamoColorAdicionIntegrationTest {
 
     @Autowired
     private InventarioService inventarioService;
-
-    @Autowired
-    private ConsumoEstandarService consumoEstandarService;
 
     @Autowired
     private ReservaInsumoService reservaInsumoService;

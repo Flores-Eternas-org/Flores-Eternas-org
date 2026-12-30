@@ -19,6 +19,5 @@ onMounted(() => {
   store.cargarRamos()
   store.cargarDatosCompartidos()
   store.cargarInsumos()
-  store.cargarConsumos()
 })
 </script>

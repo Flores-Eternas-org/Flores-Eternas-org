@@ -52,11 +52,11 @@
 <script setup lang="ts">
 import { etiquetaUnidad } from '~/models/inventario.model'
 import type { Inventario, UnidadMedida } from '~/models/inventario.model'
-import type { ReglaConsumoForm } from '~/models/consumo.model'
+import type { RamoInsumoForm } from '~/models/ramo.model'
 import CantidadInput from '~/components/ui/CantidadInput.vue'
 
 const props = withDefaults(defineProps<{
-  modelValue: ReglaConsumoForm[]
+  modelValue: RamoInsumoForm[]
   insumos: Inventario[]
   disabled?: boolean
 }>(), {
@@ -64,7 +64,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: ReglaConsumoForm[]): void
+  (e: 'update:modelValue', value: RamoInsumoForm[]): void
 }>()
 
 function insumosFiltrados(idActual: number | null) {
@@ -81,7 +81,7 @@ function unidadTexto(id: number | null): string {
   return unidad ? etiquetaUnidad(unidad).toLowerCase() : ''
 }
 
-function actualizar(idx: number, cambios: Partial<ReglaConsumoForm>) {
+function actualizar(idx: number, cambios: Partial<RamoInsumoForm>) {
   const copia = props.modelValue.map((r, i) => i === idx ? { ...r, ...cambios } : { ...r })
   emit('update:modelValue', copia)
 }

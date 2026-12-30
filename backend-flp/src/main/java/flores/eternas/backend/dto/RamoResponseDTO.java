@@ -29,6 +29,7 @@ public class RamoResponseDTO {
     private List<DetalleRamoResponseDTO> detallesRamo;
     private List<ColorFlorDTO> colores;
     private List<RamoAdicionDTO> adiciones;
+    private List<RamoInsumoDTO> insumos;
 
     @Getter
     @Setter

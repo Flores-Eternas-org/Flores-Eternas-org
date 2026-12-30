@@ -3,8 +3,11 @@ package flores.eternas.backend.data;
 import java.math.BigDecimal;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import flores.eternas.backend.model.CategoriaObjeto;
@@ -26,12 +29,15 @@ import flores.eternas.backend.repository.TipoFlorPrecioRepository;
 @Order(2)
 public class DataInitializer implements CommandLineRunner {
 
+    private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
+
     private final TipoFlorRepository tipoFlorRepository;
     private final ColorFlorRepository colorFlorRepository;
     private final InventarioRepository inventarioRepository;
     private final CategoriaRamoRepository categoriaRamoRepository;
     private final CategoriaObjetoRepository categoriaObjetoRepository;
     private final TipoFlorPrecioRepository tipoFlorPrecioRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public DataInitializer(
             TipoFlorRepository tipoFlorRepository,
@@ -39,17 +45,21 @@ public class DataInitializer implements CommandLineRunner {
             InventarioRepository inventarioRepository,
             CategoriaRamoRepository categoriaRamoRepository,
             CategoriaObjetoRepository categoriaObjetoRepository,
-            TipoFlorPrecioRepository tipoFlorPrecioRepository) {
+            TipoFlorPrecioRepository tipoFlorPrecioRepository,
+            JdbcTemplate jdbcTemplate) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
         this.inventarioRepository = inventarioRepository;
         this.categoriaRamoRepository = categoriaRamoRepository;
         this.categoriaObjetoRepository = categoriaObjetoRepository;
         this.tipoFlorPrecioRepository = tipoFlorPrecioRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
     public void run(String... args) {
+        migrarDatosLegacy();
+
         if (inventarioRepository.count() > 0) {
             return;
         }
@@ -127,6 +137,20 @@ public class DataInitializer implements CommandLineRunner {
         item.setCategoria(categoria);
         item.setTipo(TipoInsumo.ADICION);
         return item;
+    }
+
+    private void migrarDatosLegacy() {
+        try {
+            jdbcTemplate.update("UPDATE inventario SET unidad_medida = 'METRO' WHERE unidad_medida = 'ROLLO'");
+            jdbcTemplate.update("UPDATE inventario SET unidad_medida = 'UNIDAD' WHERE unidad_medida IN ('PAR', 'LITRO', 'MILILITRO')");
+        } catch (Exception e) {
+            log.debug("Sin datos legacy de unidades por migrar: {}", e.getMessage());
+        }
+        try {
+            jdbcTemplate.update("DELETE FROM consumo_estandar WHERE id_ramo IS NULL");
+        } catch (Exception e) {
+            log.debug("Sin reglas legacy de consumo por limpiar: {}", e.getMessage());
+        }
     }
 
     private void agregarPrecioBase(TipoFlor flor, BigDecimal precio) {

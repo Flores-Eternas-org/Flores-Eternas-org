@@ -25,4 +25,5 @@ public class RamoRequestDTO {
     private List<DetalleRamoLineaDTO> detallesRamo;
     private List<Long> coloresIds;
     private List<Long> adicionesIds;
+    private List<RamoInsumoDTO> insumos;
 }

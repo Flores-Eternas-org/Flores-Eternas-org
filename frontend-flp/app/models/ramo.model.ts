@@ -15,6 +15,21 @@ export type DetalleLineaForm = {
   cantidad: number
 }
 
+export type RamoInsumo = {
+  id?: number
+  inventarioInsumoId: number | null
+  nombreInsumo?: string
+  unidadMedida?: UnidadMedida
+  cantidad: number | null
+  descripcion?: string | null
+}
+
+export type RamoInsumoForm = {
+  inventarioInsumoId: number | null
+  cantidad: number | null
+  descripcion: string
+}
+
 export type RamoRequest = {
   nombreRamo: string
   precioRamo: number
@@ -26,6 +41,7 @@ export type RamoRequest = {
   detallesRamo: DetalleLinea[]
   coloresIds?: number[]
   adicionesIds?: number[]
+  insumos?: Array<{ inventarioInsumoId: number; cantidad: number; descripcion?: string }>
 }
 
 export type DetalleRamoResponse = {
@@ -60,4 +76,5 @@ export type RamoResponse = {
   detallesRamo: DetalleRamoResponse[]
   colores?: ColorFlor[]
   adiciones?: RamoAdicion[]
+  insumos?: RamoInsumo[]
 }

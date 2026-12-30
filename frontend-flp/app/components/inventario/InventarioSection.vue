@@ -73,7 +73,7 @@
           <option v-for="u in UNIDADES_MEDIDA" :key="u.value" :value="u.value">{{ u.label }}</option>
         </select>
         <p v-if="unidadBloqueada" class="text-xs text-amber-600 mt-1">
-          No puedes cambiar la unidad porque el insumo tiene insumos de ramo o reservas activas.
+          {{ motivoBloqueoUnidad }}
         </p>
       </div>
 
@@ -215,7 +215,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useInventarioStore } from '~/stores/inventario.store'
-import { useNegocioStore } from '~/stores/negocio.store'
 import { useToast } from '~/composables/useToast'
 import { TIPOS_INSUMO, UNIDADES_MEDIDA } from '~/models/inventario.model'
 import type { Inventario, UnidadMedida } from '~/models/inventario.model'
@@ -223,7 +222,6 @@ import { formatoPrecio } from '~/utils/formatters'
 import CantidadInput from '~/components/ui/CantidadInput.vue'
 
 const store = useInventarioStore()
-const negocio = useNegocioStore()
 const toast = useToast()
 
 const busqueda = ref('')
@@ -231,11 +229,27 @@ const vistaLista = ref(false)
 const guardando = ref(false)
 const modalEliminar = ref<Inventario | null>(null)
 
+const productoEditando = computed(() =>
+  store.editandoId == null ? null : store.productos.find(p => p.id === store.editandoId) ?? null
+)
+
+const ramosQueUsan = computed(() => productoEditando.value?.ramosQueUsan ?? [])
+
 const unidadBloqueada = computed(() => {
   if (!store.esEdicion || store.editandoId == null) return false
-  const actual = store.productos.find(p => p.id === store.editandoId)
+  const actual = productoEditando.value
   const tieneReservas = (actual?.stockReservado ?? 0) > 0
-  return tieneReservas || negocio.consumos.some(c => c.inventarioInsumoId === store.editandoId)
+  return ramosQueUsan.value.length > 0 || tieneReservas
+})
+
+const motivoBloqueoUnidad = computed(() => {
+  if (ramosQueUsan.value.length > 0) {
+    return `No puedes cambiar la unidad porque este insumo se usa en: ${ramosQueUsan.value.join(', ')}.`
+  }
+  if ((productoEditando.value?.stockReservado ?? 0) > 0) {
+    return 'No puedes cambiar la unidad porque hay reservas activas de este insumo.'
+  }
+  return ''
 })
 
 const UNIDADES_ABREV: Record<UnidadMedida, string> = {
@@ -254,7 +268,6 @@ function stockTexto(valor: number | null | undefined): string {
 
 onMounted(() => {
   store.cargarInventario()
-  negocio.cargarConsumos()
 })
 
 async function guardarProducto() {

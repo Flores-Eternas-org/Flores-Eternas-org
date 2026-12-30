@@ -88,7 +88,17 @@ public class ReservaInsumoService {
                 continue;
             }
 
+            boolean disponible = insumo.getEstado() == Estado.DISPONIBLE;
             if (insumo.getStock() == null) {
+                if (!disponible) {
+                    faltantes.add(StockInsuficienteException.DetalleStockInsuficiente.deInsumo(
+                            insumoId,
+                            insumo.getNombreInventario(),
+                            cantidad,
+                            BigDecimal.ZERO,
+                            insumo.getUnidadMedida()
+                    ));
+                }
                 continue;
             }
 
@@ -97,7 +107,6 @@ public class ReservaInsumoService {
                     ? existente.getCantidad() : BigDecimal.ZERO;
             BigDecimal reservadoOtros = reservadoTotal.subtract(reservadoDeEstePedido).max(BigDecimal.ZERO);
             BigDecimal vendible = insumo.getStock().subtract(reservadoOtros).max(BigDecimal.ZERO);
-            boolean disponible = insumo.getEstado() == Estado.DISPONIBLE;
 
             if (!disponible || vendible.compareTo(cantidad) < 0) {
                 faltantes.add(StockInsuficienteException.DetalleStockInsuficiente.deInsumo(
@@ -254,11 +263,6 @@ public class ReservaInsumoService {
             resultado.put(inventarioId, total);
         }
         return resultado;
-    }
-
-    @Transactional(readOnly = true)
-    public boolean tieneReservasActivas(Long inventarioId) {
-        return reservaInsumoRepository.existsByInventarioIdAndEstado(inventarioId, EstadoReserva.ACTIVA);
     }
 
     private boolean esReservaActivaVigente(ReservaInsumo reserva, Instant ahora) {

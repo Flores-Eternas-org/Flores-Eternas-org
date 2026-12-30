@@ -56,4 +56,5 @@ export type Inventario = {
   stockVendible?: number | null
   disponibleEfectivo?: boolean
   estado?: EstadoInventario
+  ramosQueUsan?: string[]
 }

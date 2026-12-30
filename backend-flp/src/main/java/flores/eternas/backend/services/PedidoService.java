@@ -50,7 +50,6 @@ public class PedidoService {
     private final EmailService emailService;
     private final ReservaStockService reservaStockService;
     private final ReservaInsumoService reservaInsumoService;
-    private final ConsumoEstandarService consumoEstandarService;
     private final TipoFlorService tipoFlorService;
 
     @Value("${frontend.url}")
@@ -72,7 +71,6 @@ public class PedidoService {
             EmailService emailService,
             ReservaStockService reservaStockService,
             ReservaInsumoService reservaInsumoService,
-            ConsumoEstandarService consumoEstandarService,
             TipoFlorService tipoFlorService) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
@@ -89,7 +87,6 @@ public class PedidoService {
         this.emailService = emailService;
         this.reservaStockService = reservaStockService;
         this.reservaInsumoService = reservaInsumoService;
-        this.consumoEstandarService = consumoEstandarService;
         this.tipoFlorService = tipoFlorService;
     }
 
@@ -108,7 +105,7 @@ public class PedidoService {
         BigDecimal precioTotalFlores = BigDecimal.ZERO;
         BigDecimal precioAdiciones = BigDecimal.ZERO;
         Map<Long, Integer> cantidadesPorTipoFlor = new LinkedHashMap<>();
-        Map<Long, Integer> cantidadesPorAdicion = new LinkedHashMap<>();
+        Map<Long, BigDecimal> consumoAdiciones = new LinkedHashMap<>();
 
         StringBuilder adicionesJson = new StringBuilder();
         if (request.getAdiciones() != null && !request.getAdiciones().isEmpty()) {
@@ -125,7 +122,7 @@ public class PedidoService {
                 Inventario inventario = inventarioRepository.findById(adicionReq.getInventarioId())
                         .orElseThrow(() -> new RuntimeException("Adicion no encontrada"));
                 validarAdicionVendible(inventario);
-                cantidadesPorAdicion.merge(inventario.getId(), cantidadAdicion, Integer::sum);
+                consumoAdiciones.merge(inventario.getId(), BigDecimal.valueOf(cantidadAdicion), BigDecimal::add);
 
                 BigDecimal precioUnitario = precioVentaEfectivo(inventario);
                 BigDecimal subtotal = precioUnitario
@@ -229,9 +226,7 @@ public class PedidoService {
             detallePedidoRepository.save(detallePedido);
         }
 
-        Map<Long, BigDecimal> consumoInsumos = consumoEstandarService.calcularConsumoPersonalizado(
-                cantidadesPorTipoFlor, cantidadesPorAdicion, 1);
-        reservaInsumoService.reservarParaPedido(pedido.getId(), consumoInsumos);
+        reservaInsumoService.reservarParaPedido(pedido.getId(), consumoAdiciones);
 
         return pedido;
     }
@@ -315,9 +310,6 @@ public class PedidoService {
                 BigDecimal subtotal = ramo.getPrecioRamo().multiply(BigDecimal.valueOf(itemReq.getCantidad()));
                 total = total.add(subtotal);
                 cantidadesPorRamo.merge(ramo.getId(), itemReq.getCantidad(), Integer::sum);
-                consumoEstandarService.calcularConsumoRamo(ramo.getId(), itemReq.getCantidad())
-                        .forEach((insumoId, cantidadInsumo) ->
-                                consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
 
                 List<DetallePedidoAdicion> adicionesDetalle = new ArrayList<>();
                 if (itemReq.getAdiciones() != null) {
@@ -339,9 +331,7 @@ public class PedidoService {
                         BigDecimal precioUnitario = precioVentaEfectivo(adicion);
                         BigDecimal subtotalAdicion = precioUnitario.multiply(BigDecimal.valueOf(cantidadTotal));
                         total = total.add(subtotalAdicion);
-                        consumoEstandarService.calcularConsumoAdicion(adicion.getId(), cantidadTotal)
-                                .forEach((insumoId, cantidadInsumo) ->
-                                        consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
+                        consumoInsumos.merge(adicion.getId(), BigDecimal.valueOf(cantidadTotal), BigDecimal::add);
 
                         DetallePedidoAdicion detalleAdicion = new DetallePedidoAdicion();
                         detalleAdicion.setInventario(adicion);
@@ -412,9 +402,8 @@ public class PedidoService {
                     }
                 }
             }
-            consumoEstandarService.calcularConsumoPersonalizado(cantidadesPorTipoFlor, cantidadesPorAdicion, 1)
-                    .forEach((insumoId, cantidadInsumo) ->
-                            consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
+            cantidadesPorAdicion.forEach((insumoId, cantidadInsumo) ->
+                    consumoInsumos.merge(insumoId, BigDecimal.valueOf(cantidadInsumo), BigDecimal::add));
 
             String adicionesStr = adicionesJson.length() > 0 ? adicionesJson.toString() : null;
             for (CrearPedidoRequest.ItemFlorRequest florReq : request.getFloresPersonalizadas()) {
@@ -512,9 +501,6 @@ public class PedidoService {
                     }
 
                     cantidadesPorRamo.merge(ramo.getId(), itemReq.getCantidad(), Integer::sum);
-                    consumoEstandarService.calcularConsumoRamo(ramo.getId(), itemReq.getCantidad())
-                            .forEach((insumoId, cantidadInsumo) ->
-                                    consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
 
                     if (itemReq.getAdiciones() != null) {
                         for (PedidoRequestDTO.AdicionRequest adiReq : itemReq.getAdiciones()) {
@@ -532,9 +518,7 @@ public class PedidoService {
                                     .orElseThrow(() -> new EntityNotFoundException("Adici��n no encontrada: " + adiReq.getInventarioId()));
                             validarAdicionVendible(adicionVal);
                             int cantidadTotal = cantidadPorRamo * itemReq.getCantidad();
-                            consumoEstandarService.calcularConsumoAdicion(adiReq.getInventarioId(), cantidadTotal)
-                                    .forEach((insumoId, cantidadInsumo) ->
-                                            consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
+                            consumoInsumos.merge(adiReq.getInventarioId(), BigDecimal.valueOf(cantidadTotal), BigDecimal::add);
                         }
                     }
                 }
@@ -572,9 +556,8 @@ public class PedidoService {
                         cantidadesPorAdicion.merge(adicionReq.getInventarioId(), cantidad, Integer::sum);
                     }
                 }
-                consumoEstandarService.calcularConsumoPersonalizado(cantidadesPorTipoFlor, cantidadesPorAdicion, 1)
-                        .forEach((insumoId, cantidadInsumo) ->
-                                consumoInsumos.merge(insumoId, cantidadInsumo, BigDecimal::add));
+                cantidadesPorAdicion.forEach((insumoId, cantidadInsumo) ->
+                        consumoInsumos.merge(insumoId, BigDecimal.valueOf(cantidadInsumo), BigDecimal::add));
             }
         }
 
@@ -606,12 +589,16 @@ public class PedidoService {
             }
             Inventario insumo = inventarioRepository.findById(insumoId)
                     .orElseThrow(() -> new EntityNotFoundException("Insumo no encontrado: " + insumoId));
+            boolean disponible = insumo.getEstado() == Estado.DISPONIBLE;
             if (insumo.getStock() == null) {
+                if (!disponible) {
+                    conflictos.add(StockInsuficienteException.DetalleStockInsuficiente.deInsumo(
+                            insumoId, insumo.getNombreInventario(), cantidad, BigDecimal.ZERO, insumo.getUnidadMedida()));
+                }
                 continue;
             }
             BigDecimal reservado = reservaInsumoService.reservadoActivo(insumoId, ahora);
             BigDecimal vendible = insumo.getStock().subtract(reservado).max(BigDecimal.ZERO);
-            boolean disponible = insumo.getEstado() == Estado.DISPONIBLE;
             if (!disponible || vendible.compareTo(cantidad) < 0) {
                 conflictos.add(StockInsuficienteException.DetalleStockInsuficiente.deInsumo(
                         insumoId,
@@ -789,6 +776,9 @@ public class PedidoService {
     private void validarAdicionVendible(Inventario inventario) {
         if (inventario.getTipo() != TipoInsumo.ADICION) {
             throw new ValidacionException("El insumo seleccionado no es una adicion valida.");
+        }
+        if (inventario.getEstado() != Estado.DISPONIBLE) {
+            throw new ValidacionException("La adicion seleccionada no esta disponible.");
         }
     }
 

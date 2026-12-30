@@ -34,6 +34,7 @@ public class RamoService {
     private final InventarioRepository inventarioRepository;
     private final InventarioService inventarioService;
     private final ReservaStockService reservaStockService;
+    private final ConsumoEstandarService consumoEstandarService;
 
     public RamoService(RamoRepository ramoRepository,
                        CategoriaRamoRepository categoriaRamoRepository,
@@ -43,7 +44,8 @@ public class RamoService {
                        RamoAdicionRepository ramoAdicionRepository,
                        InventarioRepository inventarioRepository,
                        InventarioService inventarioService,
-                       ReservaStockService reservaStockService) {
+                       ReservaStockService reservaStockService,
+                       ConsumoEstandarService consumoEstandarService) {
         this.ramoRepository = ramoRepository;
         this.categoriaRamoRepository = categoriaRamoRepository;
         this.tipoFlorRepository = tipoFlorRepository;
@@ -53,6 +55,7 @@ public class RamoService {
         this.inventarioRepository = inventarioRepository;
         this.inventarioService = inventarioService;
         this.reservaStockService = reservaStockService;
+        this.consumoEstandarService = consumoEstandarService;
     }
 
     @Transactional(readOnly = true)
@@ -249,6 +252,15 @@ public class RamoService {
         Ramo guardado = ramoRepository.save(ramo);
         reemplazarColores(guardado, dto.getColoresIds());
         reemplazarAdiciones(guardado, dto.getAdicionesIds());
+        consumoEstandarService.aplicarInsumos(
+                guardado,
+                List.of(),
+                false,
+                null,
+                dto.getInsumos(),
+                Boolean.TRUE.equals(guardado.getDisponible()),
+                guardado.getStock()
+        );
         return toResponseDTO(guardado, 0L);
     }
 
@@ -256,6 +268,10 @@ public class RamoService {
         validarStockNoNegativo(dto.getStock());
         Ramo ramo = ramoRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado con id: " + id));
+
+        boolean estabaPublicado = Boolean.TRUE.equals(ramo.getDisponible());
+        Integer stockAnterior = ramo.getStock();
+        List<ConsumoEstandar> reglasAnteriores = consumoEstandarService.obtenerEntidadesPorRamo(id);
 
         if (dto.getStock() != null) {
             long reservado = reservaStockService.reservadoActivo(id, Instant.now());
@@ -300,6 +316,15 @@ public class RamoService {
         if (dto.getAdicionesIds() != null) {
             reemplazarAdiciones(guardado, dto.getAdicionesIds());
         }
+        consumoEstandarService.aplicarInsumos(
+                guardado,
+                reglasAnteriores,
+                estabaPublicado,
+                stockAnterior,
+                dto.getInsumos(),
+                Boolean.TRUE.equals(guardado.getDisponible()),
+                guardado.getStock()
+        );
         long reservado = reservaStockService.reservadoActivo(guardado.getId(), Instant.now());
         return toResponseDTO(guardado, reservado);
     }
@@ -382,10 +407,22 @@ public class RamoService {
     public void eliminar(Long id) {
         Ramo ramo = ramoRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Ramo no encontrado con id: " + id));
+        boolean estabaPublicado = Boolean.TRUE.equals(ramo.getDisponible());
+        Integer stockAnterior = ramo.getStock();
+        List<ConsumoEstandar> reglasAnteriores = consumoEstandarService.obtenerEntidadesPorRamo(id);
         ramo.setCategoriaRamo(null);
         ramo.getDetallesRamo().clear();
         ramo.setDisponible(false);
-        ramoRepository.save(ramo);
+        Ramo guardado = ramoRepository.save(ramo);
+        consumoEstandarService.aplicarInsumos(
+                guardado,
+                reglasAnteriores,
+                estabaPublicado,
+                stockAnterior,
+                List.of(),
+                false,
+                guardado.getStock()
+        );
     }
 
     private RamoResumenDTO toResumenDTO(Ramo ramo, long reservadoActivo) {
@@ -643,6 +680,7 @@ public class RamoService {
 
         dto.setColores(obtenerColoresDTO(ramo.getId()));
         dto.setAdiciones(obtenerAdicionesDTO(ramo.getId()));
+        dto.setInsumos(consumoEstandarService.listarPorRamo(ramo.getId()));
 
         return dto;
     }

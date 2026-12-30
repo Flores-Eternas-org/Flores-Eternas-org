@@ -1,16 +1,14 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { RamoResponse, DetalleLineaForm } from '../models/ramo.model'
+import type { RamoResponse, DetalleLineaForm, RamoInsumoForm } from '../models/ramo.model'
 import type { CategoriaRamo } from '../models/categoria-ramo.model'
 import type { TipoFlor } from '../models/tipo-flor.model'
 import type { ColorFlor } from '../models/color-flor.model'
-import type { ReglaConsumo, ReglaConsumoForm, ReglaConsumoRequest } from '../models/consumo.model'
 import type { Inventario } from '../models/inventario.model'
 import { ramoService } from '../services/ramo.service'
 import { categoriaRamoService } from '../services/categoria-ramo.service'
 import { tipoFlorService } from '../services/tipo-flor.service'
 import { colorFlorService } from '../services/color-flor.service'
-import { consumoService } from '../services/consumo-estandar.service'
 import { inventarioService } from '../services/inventario.service'
 
 export const useNegocioStore = defineStore('negocio', () => {
@@ -32,7 +30,7 @@ export const useNegocioStore = defineStore('negocio', () => {
   const ramoFormDetalles = ref<DetalleLineaForm[]>([])
   const ramoFormColoresIds = ref<number[]>([])
   const ramoFormAdicionesIds = ref<number[]>([])
-  const ramoFormInsumos = ref<ReglaConsumoForm[]>([])
+  const ramoFormInsumos = ref<RamoInsumoForm[]>([])
 
   const esEdicionRamo = computed(() => ramoEditandoId.value !== null)
 
@@ -60,16 +58,6 @@ export const useNegocioStore = defineStore('negocio', () => {
     ramoFormDetalles.value.splice(index, 1)
   }
 
-  function reglasFormARequest(reglas: ReglaConsumoForm[]): ReglaConsumoRequest[] {
-    return reglas
-      .filter(r => r.inventarioInsumoId != null && r.cantidad != null && Number.isFinite(r.cantidad) && r.cantidad > 0)
-      .map(r => ({
-        inventarioInsumoId: r.inventarioInsumoId!,
-        cantidad: r.cantidad!,
-        descripcion: r.descripcion || undefined,
-      }))
-  }
-
   async function cargarRamos() {
     ramoLoading.value = true
     ramoError.value = null
@@ -90,6 +78,14 @@ export const useNegocioStore = defineStore('negocio', () => {
         .filter(d => d.idTipoFlor && d.idColorFlor)
         .map(d => ({ cantidad: d.cantidad, idTipoFlor: d.idTipoFlor!, idColorFlor: d.idColorFlor! }))
 
+      const insumos = ramoFormInsumos.value
+        .filter(r => r.inventarioInsumoId != null && r.cantidad != null && Number.isFinite(r.cantidad) && r.cantidad > 0)
+        .map(r => ({
+          inventarioInsumoId: r.inventarioInsumoId!,
+          cantidad: r.cantidad!,
+          descripcion: r.descripcion || undefined,
+        }))
+
       const payload = {
         nombreRamo: ramoFormNombre.value,
         precioRamo: Math.round(Number(ramoFormPrecio.value)),
@@ -101,18 +97,17 @@ export const useNegocioStore = defineStore('negocio', () => {
         detallesRamo: detalles,
         coloresIds: ramoFormColoresIds.value,
         adicionesIds: ramoFormAdicionesIds.value,
+        insumos,
       }
 
-      const guardado = ramoEditandoId.value
-        ? await ramoService.actualizar(ramoEditandoId.value, payload)
-        : await ramoService.crear(payload)
-
-      const reglas = reglasFormARequest(ramoFormInsumos.value)
-      await consumoService.reemplazar('RAMO', guardado.id, reglas)
+      if (ramoEditandoId.value) {
+        await ramoService.actualizar(ramoEditandoId.value, payload)
+      } else {
+        await ramoService.crear(payload)
+      }
 
       resetRamoForm()
       await cargarRamos()
-      await cargarConsumos()
       await cargarInsumos()
     } catch (e) {
       ramoError.value = e instanceof Error ? e.message : 'Error al guardar ramo'
@@ -138,13 +133,11 @@ export const useNegocioStore = defineStore('negocio', () => {
     }))
     ramoFormColoresIds.value = (ramo.colores ?? []).map(c => c.id)
     ramoFormAdicionesIds.value = (ramo.adiciones ?? []).map(a => a.inventarioId)
-    ramoFormInsumos.value = consumos.value
-      .filter(c => c.ramoId === ramo.id)
-      .map(c => ({
-        inventarioInsumoId: c.inventarioInsumoId,
-        cantidad: c.cantidad,
-        descripcion: c.descripcion ?? '',
-      }))
+    ramoFormInsumos.value = (ramo.insumos ?? []).map(i => ({
+      inventarioInsumoId: i.inventarioInsumoId,
+      cantidad: i.cantidad,
+      descripcion: i.descripcion ?? '',
+    }))
   }
 
   async function eliminarRamo(id: number) {
@@ -388,7 +381,6 @@ export const useNegocioStore = defineStore('negocio', () => {
   const tiposFlorDisponibles = ref<TipoFlor[]>([])
   const coloresDisponibles = ref<ColorFlor[]>([])
   const insumos = ref<Inventario[]>([])
-  const consumos = ref<ReglaConsumo[]>([])
 
   const insumosInsumo = computed(() => insumos.value.filter(i => (i.tipo ?? 'INSUMO') === 'INSUMO'))
   const insumosAdicion = computed(() => insumos.value.filter(i => i.tipo === 'ADICION'))
@@ -398,14 +390,6 @@ export const useNegocioStore = defineStore('negocio', () => {
       insumos.value = await inventarioService.listar()
     } catch {
       insumos.value = []
-    }
-  }
-
-  async function cargarConsumos() {
-    try {
-      consumos.value = await consumoService.listar()
-    } catch {
-      consumos.value = []
     }
   }
 
@@ -457,7 +441,6 @@ export const useNegocioStore = defineStore('negocio', () => {
       cargarFlores(),
       cargarDatosCompartidos(),
       cargarInsumos(),
-      cargarConsumos(),
     ])
   }
 
@@ -468,7 +451,6 @@ export const useNegocioStore = defineStore('negocio', () => {
       cargarColores(),
       cargarFlores(),
       cargarInsumos(),
-      cargarConsumos(),
     ])
   }
 
@@ -497,11 +479,11 @@ export const useNegocioStore = defineStore('negocio', () => {
     resetFlorForm,
     cargarFlores, guardarFlor, editarFlor, eliminarFlor,
 
-    categoriasDisponibles, tiposFlorDisponibles, coloresDisponibles, insumos, consumos,
+    categoriasDisponibles, tiposFlorDisponibles, coloresDisponibles, insumos,
     insumosInsumo, insumosAdicion,
     categoriasVisibles, categoriasDisponiblesVisibles, ramosVisibles,
     cargarDatosCompartidos, cargarTodo, cargarNegocio,
-    cargarInsumos, cargarConsumos, reglasFormARequest,
+    cargarInsumos,
     cargarCategoriasDisponibles, cargarTiposFlorDisponibles, cargarColoresDisponibles,
   }
 })
