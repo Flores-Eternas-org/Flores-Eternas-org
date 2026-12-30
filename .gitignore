@@ -38,3 +38,6 @@ Thumbs.db
 # Logs de la aplicación — pueden contener correos, IPs y trazas de auth
 backend-flp/backend.log
 backend-flp/logs/*.log
+
+# Reglas locales de agentes (no subir al remoto)
+AGENTS.md
