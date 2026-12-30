@@ -1,24 +1,30 @@
 <template>
-  <header class="relative z-50 w-full h-24 md:h-32">
+  <header
+    class="w-full z-50"
+    :class="esInicio ? 'absolute top-0 left-0' : 'relative'"
+  >
     <div
-      class="relative h-24 md:h-32 w-full bg-cover bg-center"
-      style="background-image: url('/assets/images/headernavbar.jpg');"
+      class="relative h-24 md:h-32 w-full"
+      :class="esInicio ? 'bg-transparent' : 'bg-vino'"
     >
-      <div class="h-full w-full bg-black/25">
-        <div class="relative h-full w-full px-4 sm:px-6 lg:px-10">
+      <div
+        class="h-full w-full"
+        :class="esInicio ? 'bg-gradient-to-b from-black/50 via-black/20 to-transparent' : ''"
+      >
+        <div class="relative mx-auto h-full w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         <div class="h-full grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           <nav class="hidden md:flex items-center justify-start gap-4 lg:gap-7">
             <NuxtLink
               to="/"
               class="text-sm lg:text-base tracking-wide text-white hover:text-white/80 transition-colors duration-200"
-              :class="{ 'font-bold': route.path === '/' }"
+              :class="{ 'font-medium': route.path === '/' }"
             >
               Entrega inmediata
             </NuxtLink>
             <NuxtLink
               to="/flor/SeleccionFlor"
               class="text-sm lg:text-base tracking-wide text-white hover:text-white/80 transition-colors duration-200"
-              :class="{ 'font-bold': esPersonalizado }"
+              :class="{ 'font-medium': esPersonalizado }"
             >
               Personalizado
             </NuxtLink>
@@ -92,7 +98,7 @@
             <NuxtLink
               to="/"
               class="text-white text-base py-2.5 px-2 rounded-lg hover:bg-white/10 transition-colors"
-              :class="{ 'font-bold': route.path === '/' }"
+              :class="{ 'font-medium': route.path === '/' }"
               @click="menuAbierto = false"
             >
               Entrega inmediata
@@ -100,7 +106,7 @@
             <NuxtLink
               to="/flor/SeleccionFlor"
               class="text-white text-base py-2.5 px-2 rounded-lg hover:bg-white/10 transition-colors"
-              :class="{ 'font-bold': esPersonalizado }"
+              :class="{ 'font-medium': esPersonalizado }"
               @click="menuAbierto = false"
             >
               Personalizado
@@ -128,6 +134,7 @@ import SearchModal from './SearchModal.vue'
 
 const cartStore = useCartStore()
 const route = useRoute()
+const esInicio = computed(() => route.path === '/')
 const esPersonalizado = computed(() => route.path.startsWith('/flor'))
 const searchOpen = ref(false)
 const menuAbierto = ref(false)

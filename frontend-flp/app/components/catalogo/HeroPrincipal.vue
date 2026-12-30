@@ -16,7 +16,7 @@
       <div class="absolute inset-0 bg-gradient-to-r from-black/70 via-black/40 to-black/10" />
     </div>
 
-    <div class="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16">
+    <div class="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 pb-12 md:pt-40 md:pb-16">
       <div class="max-w-2xl text-crema">
         <p class="uppercase tracking-[0.28em] text-xs md:text-sm opacity-90 mb-4">
           Flores Eternas LP · Palmira, Valle del Cauca
