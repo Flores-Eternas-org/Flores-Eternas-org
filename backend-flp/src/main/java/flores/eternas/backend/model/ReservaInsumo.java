@@ -48,6 +48,9 @@ public class ReservaInsumo extends AbstractEntity {
     @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal cantidad;
 
+    @Column(name = "costo_unitario", precision = 12, scale = 2)
+    private BigDecimal costoUnitario;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private EstadoReserva estado = EstadoReserva.ACTIVA;

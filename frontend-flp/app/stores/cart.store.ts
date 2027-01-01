@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { AdicionCarrito, ConflictoStock, ItemCarrito, PedidoResponse, PersonalizadoCarrito } from '../models/pedido.model'
+import type { PromocionesVigentes, ZonaEnvio } from '../models/admin.model'
 import { catalogoService } from '../services/catalogo.service'
+import { promocionService } from '../services/promocion.service'
 
 type RamoAgregable = {
   id: number
@@ -26,6 +28,9 @@ export const useCartStore = defineStore('cart', () => {
   const cargando = ref(false)
   const respuestaPedido = ref<PedidoResponse | null>(null)
   const stockConflictos = ref<Record<string, ConflictoStock>>({})
+  const promociones = ref<PromocionesVigentes>({ descuento: null, domicilioGratis: null })
+  const zonasEnvio = ref<ZonaEnvio[]>([])
+  const promocionesCargadas = ref(false)
 
   /**
    * Formulario de checkout del carrito.
@@ -45,6 +50,8 @@ export const useCartStore = defineStore('cart', () => {
     telefono: '',
     modoEntrega: 'domicilio',
     localSeleccionadoId: null as number | null,
+    barrio: '',
+    aceptaDatos: false,
   })
   const errorMsg = ref('')
   const modoCheckout = ref<'cart' | 'checkout' | 'confirm'>('cart')
@@ -63,6 +70,41 @@ export const useCartStore = defineStore('cart', () => {
   )
 
   const tienePersonalizados = computed(() => personalizados.value.length > 0)
+
+  const descuentoPorcentaje = computed(() => Number(promociones.value?.descuento?.porcentaje ?? 0))
+
+  const descuentoMonto = computed(() => {
+    if (!descuentoPorcentaje.value) return 0
+    return Math.round((subtotal.value * descuentoPorcentaje.value) / 100)
+  })
+
+  const zonaSeleccionada = computed(() =>
+    zonasEnvio.value.find(z => z.barrio === checkoutForm.value.barrio) ?? null
+  )
+
+  const costoEnvio = computed(() => {
+    if (checkoutForm.value.modoEntrega !== 'domicilio') return 0
+    if (promociones.value?.domicilioGratis) return 0
+    return zonaSeleccionada.value?.precioDomicilio ?? 0
+  })
+
+  const totalFinal = computed(() => Math.max(0, subtotal.value - descuentoMonto.value + costoEnvio.value))
+
+  async function cargarPromociones() {
+    try {
+      const [promo, zonas] = await Promise.all([
+        promocionService.vigentes(),
+        promocionService.zonasActivas('Palmira'),
+      ])
+      promociones.value = promo ?? { descuento: null, domicilioGratis: null }
+      zonasEnvio.value = zonas ?? []
+    } catch {
+      promociones.value = { descuento: null, domicilioGratis: null }
+      zonasEnvio.value = []
+    } finally {
+      promocionesCargadas.value = true
+    }
+  }
 
   function toggleCarrito() {
     abierto.value = !abierto.value
@@ -242,7 +284,7 @@ export const useCartStore = defineStore('cart', () => {
     personalizados.value = []
     respuestaPedido.value = null
     stockConflictos.value = {}
-    checkoutForm.value = { nombre: '', email: '', direccion: '', ciudad: '', region: '', fechaEntrega: '', cedula: '', telefono: '', modoEntrega: 'domicilio', localSeleccionadoId: null }
+    checkoutForm.value = { nombre: '', email: '', direccion: '', ciudad: '', region: '', fechaEntrega: '', cedula: '', telefono: '', modoEntrega: 'domicilio', localSeleccionadoId: null, barrio: '', aceptaDatos: false }
     errorMsg.value = ''
     modoCheckout.value = 'cart'
   }
@@ -258,6 +300,15 @@ export const useCartStore = defineStore('cart', () => {
     checkoutForm,
     errorMsg,
     modoCheckout,
+    promociones,
+    zonasEnvio,
+    promocionesCargadas,
+    descuentoPorcentaje,
+    descuentoMonto,
+    costoEnvio,
+    totalFinal,
+    zonaSeleccionada,
+    cargarPromociones,
     totalItems,
     subtotal,
     tienePersonalizados,

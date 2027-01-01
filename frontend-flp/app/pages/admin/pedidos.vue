@@ -179,7 +179,7 @@ const pedidosFiltrados = computed(() => {
 </script>
 
 <template>
-  <div class="min-h-screen">
+  <div class="min-h-full">
     <section class="bg-white rounded-xl p-6 shadow-sm border border-border-soft">
       <h1 class="text-2xl font-serif text-text-primary font-medium mb-4">
         Gestión de Pedidos

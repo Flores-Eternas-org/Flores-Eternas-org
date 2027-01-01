@@ -27,6 +27,7 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(null)
   const nombre = ref<string>('')
   const rol = ref<string>('')
+  const email = ref<string>('')
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -44,6 +45,7 @@ export const useAuthStore = defineStore('auth', () => {
         token.value = storedToken
         nombre.value = user.nombre
         rol.value = user.rol
+        email.value = user.email ?? ''
       } catch {
         logout()
       }
@@ -55,18 +57,36 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = response.token
     nombre.value = response.nombre
     rol.value = response.rol
+    email.value = response.email ?? ''
     localStorage.setItem(TOKEN_KEY, response.token)
     localStorage.setItem(USER_KEY, JSON.stringify({
       token: response.token,
       rol: response.rol,
       nombre: response.nombre,
+      email: response.email ?? '',
     }))
+  }
+
+  function actualizarNombre(nombreNuevo: string) {
+    nombre.value = nombreNuevo
+    if (typeof window === 'undefined') return
+    const stored = localStorage.getItem(USER_KEY)
+    if (stored) {
+      try {
+        const user: AdminUser = JSON.parse(stored)
+        user.nombre = nombreNuevo
+        localStorage.setItem(USER_KEY, JSON.stringify(user))
+      } catch {
+        // ignorar almacenamiento corrupto
+      }
+    }
   }
 
   function logout() {
     token.value = null
     nombre.value = ''
     rol.value = ''
+    email.value = ''
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
   }
@@ -108,11 +128,13 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     nombre,
     rol,
+    email,
     loading,
     error,
     isLoggedIn,
     login,
     registrar,
+    actualizarNombre,
     logout,
     cargarDesdeStorage,
   }

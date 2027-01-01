@@ -53,6 +53,11 @@ public class CrearPedidoRequest {
     /** Si es true, el cliente paga el 100% del pedido en lugar del 50% inicial. */
     private boolean pagoCompleto;
 
+    private String tipoEntrega;
+    private String barrioEntrega;
+    private Boolean aceptaTratamientoDatos;
+    private String versionPoliticaDatos;
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

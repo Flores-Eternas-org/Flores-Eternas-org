@@ -62,9 +62,11 @@
           </h1>
 
           <div>
-            <p class="text-2xl md:text-3xl font-bold text-text-primary">
-              ${{ formatoPrecio(precioUnitario) }}
+            <p class="text-2xl md:text-3xl font-bold text-text-primary flex items-baseline gap-2 flex-wrap">
+              <span :class="descuentoPct > 0 ? 'text-green-700' : ''">${{ formatoPrecio(precioFinal) }}</span>
               <span class="text-sm font-normal text-text-primary/50">COP</span>
+              <span v-if="descuentoPct > 0" class="text-base font-normal text-text-primary/40 line-through">${{ formatoPrecio(precioUnitario) }}</span>
+              <span v-if="descuentoPct > 0" class="text-xs font-medium px-2 py-0.5 rounded-full bg-green-100 text-green-700">-{{ descuentoPct }}%</span>
             </p>
             <p v-if="adicionesSeleccionadasLista.length > 0" class="text-xs text-text-primary/50 mt-1">
               Incluye adiciones seleccionadas
@@ -172,8 +174,8 @@
             :disabled="!puedeAgregar"
             @click="agregarAlCarrito"
           >
-            <Icon :icon="disponibleEfectivo ? 'mdi:cart-outline' : 'mdi:package-variant-closed'" class="text-lg" />
-            {{ disponibleEfectivo ? 'Añadir al carrito' : 'Agotado' }}
+            <Icon :icon="!ventasActivas ? 'mdi:pause-circle-outline' : disponibleEfectivo ? 'mdi:cart-outline' : 'mdi:package-variant-closed'" class="text-lg" />
+            {{ !ventasActivas ? 'Ventas pausadas temporalmente' : disponibleEfectivo ? 'Añadir al carrito' : 'Agotado' }}
           </button>
         </div>
       </div>
@@ -186,6 +188,7 @@ import { computed, ref, onMounted } from 'vue'
 import { ramoService } from '~/services/ramo.service'
 import { useCartStore } from '~/stores/cart.store'
 import { useToast } from '~/composables/useToast'
+import { useTiendaEstado } from '~/composables/useTiendaEstado'
 import { formatoPrecio } from '~/utils/formatters'
 import type { RamoAdicion, RamoResponse } from '~/models/ramo.model'
 
@@ -194,6 +197,7 @@ definePageMeta({ layout: 'catalogo' })
 const route = useRoute()
 const store = useCartStore()
 const toast = useToast()
+const { ventasActivas } = useTiendaEstado()
 
 const cargando = ref(true)
 const error = ref('')
@@ -226,11 +230,17 @@ const precioUnitario = computed(() => {
   return base + adicionesSeleccionadasLista.value.reduce((sum, a) => sum + a.precioVenta * a.cantidad, 0)
 })
 
+const descuentoPct = computed(() => Number(store.promociones?.descuento?.porcentaje ?? 0))
+const precioFinal = computed(() => descuentoPct.value > 0
+  ? Math.round(precioUnitario.value * (1 - descuentoPct.value / 100))
+  : precioUnitario.value)
+
 const puedeAgregar = computed(() =>
-  disponibleEfectivo.value && (!requiereColor.value || colorSeleccionadoId.value != null)
+  ventasActivas.value && disponibleEfectivo.value && (!requiereColor.value || colorSeleccionadoId.value != null)
 )
 
 onMounted(async () => {
+  if (!store.promocionesCargadas) store.cargarPromociones()
   const id = Number(route.params.id)
   if (!Number.isFinite(id)) {
     error.value = 'Producto no válido.'
@@ -271,6 +281,7 @@ function cambiarAdicion(adicion: RamoAdicion, delta: number) {
 
 function agregarAlCarrito() {
   if (!producto.value || !puedeAgregar.value) return
+  if (!ventasActivas.value) return
   const color = producto.value.colores?.find(c => c.id === colorSeleccionadoId.value) ?? null
   store.agregarItem({
     id: producto.value.id,

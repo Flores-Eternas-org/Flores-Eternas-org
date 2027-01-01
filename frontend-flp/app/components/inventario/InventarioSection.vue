@@ -154,6 +154,9 @@
               class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700"
             >Disponible</span>
             <span class="flex gap-1">
+              <button @click="abrirEntrada(item)" class="px-2 py-1 text-sm text-green-700 hover:opacity-80" title="Entrada de stock">
+                <Icon icon="mdi:package-down" class="text-lg" />
+              </button>
               <button @click="store.editarProducto(item)" class="px-2 py-1 text-sm text-[#8C5A3C] hover:opacity-80" title="Editar">
                 <Icon icon="mdi:pencil-outline" class="text-lg" />
               </button>
@@ -181,6 +184,9 @@
             Costo ${{ formatoPrecio(item.precioCosto) }}<template v-if="item.tipo === 'ADICION'"> · Venta ${{ formatoPrecio(item.precioVenta ?? item.precioCosto) }}</template> · {{ stockTexto(item.stock) }} {{ abrevUnidad(item.unidadMedida) }}
           </span>
           <span class="flex gap-1 flex-shrink-0">
+            <button @click="abrirEntrada(item)" class="px-2 py-1 text-sm text-green-700 hover:opacity-80" title="Entrada de stock">
+              <Icon icon="mdi:package-down" class="text-lg" />
+            </button>
             <button @click="store.editarProducto(item)" class="px-2 py-1 text-sm text-[#8C5A3C] hover:opacity-80" title="Editar">
               <Icon icon="mdi:pencil-outline" class="text-lg" />
             </button>
@@ -192,6 +198,41 @@
       </div>
 
       <div v-else class="text-center py-8">No hay productos registrados.</div>
+    </div>
+
+    <div
+      v-if="modalEntrada"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      @click.self="modalEntrada = null"
+    >
+      <div class="bg-white rounded-xl p-6 max-w-sm w-full shadow-xl space-y-4">
+        <div>
+          <h3 class="text-lg font-serif text-text-primary">Entrada de stock</h3>
+          <p class="text-sm text-text-primary/60">{{ modalEntrada.nombre }} · stock actual: {{ stockTexto(modalEntrada.stock) }} {{ abrevUnidad(modalEntrada.unidadMedida) }}</p>
+        </div>
+        <div>
+          <label class="block text-sm text-text-primary font-medium mb-1">Cantidad a ingresar ({{ abrevUnidad(modalEntrada.unidadMedida) }})</label>
+          <input v-model.number="entradaForm.cantidad" type="number" min="0.001" step="any"
+            class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-sm text-text-primary font-medium mb-1">Costo unitario (COP)</label>
+          <input v-model.number="entradaForm.costoUnitario" type="number" min="0" step="1"
+            class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2" />
+          <p class="text-xs text-text-primary/50 mt-1">Se actualiza el precio de costo del insumo para futuros cálculos de caja.</p>
+        </div>
+        <div>
+          <label class="block text-sm text-text-primary font-medium mb-1">Motivo (opcional)</label>
+          <input v-model="entradaForm.motivo" type="text" placeholder="Ej: Compra proveedor"
+            class="w-full rounded-lg border border-border-soft bg-bg-input px-3 py-2" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="px-4 py-2 rounded-lg text-sm bg-gray-200 text-gray-600 hover:bg-gray-300" @click="modalEntrada = null">Cancelar</button>
+          <button type="button" :disabled="guardandoEntrada" class="px-4 py-2 rounded-lg text-sm bg-btn-primary text-btn-primary-text disabled:opacity-50" @click="ejecutarEntrada">
+            {{ guardandoEntrada ? 'Guardando...' : 'Registrar entrada' }}
+          </button>
+        </div>
+      </div>
     </div>
 
     <div
@@ -228,6 +269,39 @@ const busqueda = ref('')
 const vistaLista = ref(false)
 const guardando = ref(false)
 const modalEliminar = ref<Inventario | null>(null)
+const modalEntrada = ref<Inventario | null>(null)
+const guardandoEntrada = ref(false)
+const entradaForm = ref({ cantidad: null as number | null, costoUnitario: null as number | null, motivo: '' })
+
+function abrirEntrada(producto: Inventario) {
+  modalEntrada.value = producto
+  entradaForm.value = { cantidad: null, costoUnitario: producto.precioCosto ?? null, motivo: '' }
+}
+
+async function ejecutarEntrada() {
+  if (!modalEntrada.value) return
+  if (!entradaForm.value.cantidad || entradaForm.value.cantidad <= 0) {
+    toast.error('La cantidad debe ser mayor a cero')
+    return
+  }
+  if (entradaForm.value.costoUnitario == null || entradaForm.value.costoUnitario < 0) {
+    toast.error('Ingresa un costo unitario válido')
+    return
+  }
+  guardandoEntrada.value = true
+  const ok = await store.registrarEntrada(modalEntrada.value.id, {
+    cantidad: entradaForm.value.cantidad,
+    costoUnitario: entradaForm.value.costoUnitario,
+    motivo: entradaForm.value.motivo || undefined,
+  })
+  guardandoEntrada.value = false
+  if (ok) {
+    toast.success('Entrada de stock registrada')
+    modalEntrada.value = null
+  } else {
+    toast.error(store.error || 'No se pudo registrar la entrada')
+  }
+}
 
 const productoEditando = computed(() =>
   store.editandoId == null ? null : store.productos.find(p => p.id === store.editandoId) ?? null

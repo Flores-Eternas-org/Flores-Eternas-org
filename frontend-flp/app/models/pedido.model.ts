@@ -83,6 +83,9 @@ export type PedidoRequest = {
   telefonoCliente?: string
   ciudad?: string
   region?: string
+  tipoEntrega?: 'DOMICILIO' | 'RETIRO'
+  barrioEntrega?: string
+  aceptaTratamientoDatos?: boolean
 }
 
 export type PedidoResponse = {
@@ -101,6 +104,13 @@ export type PedidoResponse = {
   pagoToken?: string
   requiereRevision?: boolean
   notaRevision?: string | null
+  subtotal?: number
+  descuento?: number
+  porcentajeDescuento?: number
+  costoEnvio?: number
+  tipoEntrega?: string | null
+  barrioEntrega?: string | null
+  aceptaTratamientoDatos?: boolean | null
   items: Array<{
     nombreRamo: string
     cantidad: number

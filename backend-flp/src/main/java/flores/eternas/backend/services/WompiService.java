@@ -4,9 +4,11 @@ import flores.eternas.backend.dto.EstadoPagoDTO;
 import flores.eternas.backend.dto.WompiIniciarResponse;
 import flores.eternas.backend.exception.ValidacionException;
 import flores.eternas.backend.model.EventoWompi;
+import flores.eternas.backend.model.PagoPedido;
 import flores.eternas.backend.model.Pedido;
 import flores.eternas.backend.model.enums.Estado;
 import flores.eternas.backend.repository.EventoWompiRepository;
+import flores.eternas.backend.repository.PagoPedidoRepository;
 import flores.eternas.backend.repository.PedidoRepository;
 import jakarta.annotation.PostConstruct;
 import jakarta.persistence.EntityNotFoundException;
@@ -44,6 +46,7 @@ public class WompiService {
     private final ReservaStockService reservaStockService;
     private final ReservaInsumoService reservaInsumoService;
     private final EmailService emailService;
+    private final PagoPedidoRepository pagoPedidoRepository;
 
     private final String publicKey;
     private final String integritySecret;
@@ -68,6 +71,7 @@ public class WompiService {
                         ReservaStockService reservaStockService,
                         ReservaInsumoService reservaInsumoService,
                         EmailService emailService,
+                        PagoPedidoRepository pagoPedidoRepository,
                         @Value("${WOMPI_PUBLIC_KEY:}") String publicKey,
                         @Value("${WOMPI_INTEGRITY_SECRET:}") String integritySecret,
                         @Value("${WOMPI_PRIVATE_KEY:}") String privateKey,
@@ -78,6 +82,7 @@ public class WompiService {
         this.reservaStockService = reservaStockService;
         this.reservaInsumoService = reservaInsumoService;
         this.emailService = emailService;
+        this.pagoPedidoRepository = pagoPedidoRepository;
         this.publicKey = publicKey;
         this.integritySecret = integritySecret;
         this.privateKey = privateKey;
@@ -427,6 +432,14 @@ public class WompiService {
             pedido.setIdTransaccion(transactionId);
             pedido.setEstadoTransaccion(status);
             pedido.setMontoPagado(actualPagado.add(montoRecibido));
+
+            PagoPedido pago = new PagoPedido();
+            pago.setPedido(pedido);
+            pago.setMonto(montoRecibido);
+            pago.setFecha(java.time.LocalDateTime.now());
+            pago.setReferencia(reference);
+            pago.setEstado(status);
+            pagoPedidoRepository.save(pago);
 
             boolean pagoCompleto = total.signum() > 0 && pedido.getMontoPagado().compareTo(total) >= 0;
             pedido.setEstado(pagoCompleto ? Estado.PENDIENTE_DE_ENTREGA : Estado.EN_PROCESO);

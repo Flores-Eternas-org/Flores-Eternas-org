@@ -34,15 +34,18 @@ public class ReservaInsumoService {
     private final ReservaInsumoRepository reservaInsumoRepository;
     private final InventarioRepository inventarioRepository;
     private final PedidoRepository pedidoRepository;
+    private final MovimientoStockService movimientoStockService;
     private final long ttlMinutos;
 
     public ReservaInsumoService(ReservaInsumoRepository reservaInsumoRepository,
                                 InventarioRepository inventarioRepository,
                                 PedidoRepository pedidoRepository,
+                                MovimientoStockService movimientoStockService,
                                 @Value("${stock.reserva.ttl-minutos:45}") long ttlMinutos) {
         this.reservaInsumoRepository = reservaInsumoRepository;
         this.inventarioRepository = inventarioRepository;
         this.pedidoRepository = pedidoRepository;
+        this.movimientoStockService = movimientoStockService;
         this.ttlMinutos = ttlMinutos;
     }
 
@@ -126,6 +129,7 @@ public class ReservaInsumoService {
                 reserva.setFechaCreacion(ahora);
             }
             reserva.setCantidad(cantidad);
+            reserva.setCostoUnitario(insumo.getPrecioCosto());
             reserva.setEstado(EstadoReserva.ACTIVA);
             reserva.setFechaExpiracion(ahora.plusSeconds(ttlMinutos * 60));
             reserva.setFechaResolucion(null);
@@ -164,6 +168,7 @@ public class ReservaInsumoService {
                 reserva.setFechaResolucion(ahora);
                 reserva.setMotivo("Pago aprobado (stock ilimitado)");
                 reservaInsumoRepository.save(reserva);
+                registrarConsumo(reserva, insumo, pedido, ahora);
                 continue;
             }
 
@@ -177,6 +182,7 @@ public class ReservaInsumoService {
                 reserva.setFechaResolucion(ahora);
                 reserva.setMotivo("Pago aprobado");
                 reservaInsumoRepository.save(reserva);
+                registrarConsumo(reserva, insumo, pedido, ahora);
                 continue;
             }
 
@@ -193,7 +199,21 @@ public class ReservaInsumoService {
             reserva.setFechaResolucion(ahora);
             reserva.setMotivo("Pago aprobado con reserva vencida o liberada");
             reservaInsumoRepository.save(reserva);
+            registrarConsumo(reserva, insumo, pedido, ahora);
         }
+    }
+
+    private void registrarConsumo(ReservaInsumo reserva, Inventario insumo, Pedido pedido, Instant ahora) {
+        BigDecimal costo = reserva.getCostoUnitario() != null
+                ? reserva.getCostoUnitario()
+                : insumo.getPrecioCosto();
+        movimientoStockService.registrarConsumo(
+                insumo,
+                reserva.getCantidad(),
+                costo,
+                pedido != null ? pedido.getId() : null,
+                java.time.LocalDateTime.ofInstant(ahora, java.time.ZoneId.systemDefault())
+        );
     }
 
     /**

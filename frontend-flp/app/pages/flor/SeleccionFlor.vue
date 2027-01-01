@@ -129,12 +129,12 @@
         </div>
         <button
           type="button"
-          :disabled="!puedeContinuar"
+          :disabled="!puedeContinuar || !ventasActivas"
           class="px-8 py-3 rounded-full font-serif transition text-lg"
-          :class="puedeContinuar ? 'bg-[#7A4E2D] text-white hover:bg-[#5E3A1F]' : 'bg-gray-200 text-gray-400 cursor-not-allowed'"
+          :class="puedeContinuar && ventasActivas ? 'bg-[#7A4E2D] text-white hover:bg-[#5E3A1F]' : 'bg-gray-200 text-gray-400 cursor-not-allowed'"
           @click="continuar"
         >
-          Continuar al resumen de pago →
+          {{ ventasActivas ? 'Continuar al resumen de pago' : 'Ventas pausadas temporalmente' }} →
         </button>
       </section>
       <p v-if="!puedeContinuar" class="text-red-500 text-sm mt-2 text-center font-radley italic">
@@ -150,8 +150,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useRamoPersonalizadoStore } from '~/stores/ramoPersonalizado'
 import { floresApi } from '~/services/api-client'
 import { etiquetaUnidad } from '~/models/inventario.model'
+import { useTiendaEstado } from '~/composables/useTiendaEstado'
 import { formatoPrecio } from '~/utils/formatters'
 
+const { ventasActivas } = useTiendaEstado()
 const store = useRamoPersonalizadoStore()
 const router = useRouter()
 

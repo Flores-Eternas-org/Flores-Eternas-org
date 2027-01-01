@@ -31,4 +31,13 @@ public class LoginResponse {
      * Nombre completo del usuario obtenido de la entidad Persona asociada.
      */
     private String nombre;
+
+    /**
+     * Correo electronico del usuario autenticado.
+     */
+    private String email;
+
+    public LoginResponse(String token, String rol, String nombre) {
+        this(token, rol, nombre, null);
+    }
 }

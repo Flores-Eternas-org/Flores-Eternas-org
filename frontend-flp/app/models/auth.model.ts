@@ -35,6 +35,7 @@ export interface LoginResponse {
   token: string
   rol: string
   nombre: string
+  email?: string
 }
 
 /**
@@ -46,6 +47,7 @@ export interface AdminUser {
   token: string
   rol: string
   nombre: string
+  email?: string
 }
 
 /**
