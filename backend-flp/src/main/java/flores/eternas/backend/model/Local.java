@@ -40,4 +40,10 @@ public class Local extends AbstractEntity {
 
     @Column(name = "activo")
     private boolean activo = true;
+
+    @Column(precision = 10, scale = 7)
+    private java.math.BigDecimal latitud;
+
+    @Column(precision = 10, scale = 7)
+    private java.math.BigDecimal longitud;
 }

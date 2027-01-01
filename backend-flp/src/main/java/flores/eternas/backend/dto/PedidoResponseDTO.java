@@ -24,7 +24,32 @@ public class PedidoResponseDTO {
     private String pagoToken;
     private boolean requiereRevision;
     private String notaRevision;
+    private BigDecimal subtotal;
+    private BigDecimal descuento;
+    private BigDecimal porcentajeDescuento;
+    private BigDecimal costoEnvio;
+    private String tipoEntrega;
+    private String barrioEntrega;
+    private Boolean aceptaTratamientoDatos;
+    private LocalDateTime fechaAceptacionDatos;
     private List<ItemPedidoDTO> items;
+
+    public BigDecimal getSubtotal() { return subtotal; }
+    public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
+    public BigDecimal getDescuento() { return descuento; }
+    public void setDescuento(BigDecimal descuento) { this.descuento = descuento; }
+    public BigDecimal getPorcentajeDescuento() { return porcentajeDescuento; }
+    public void setPorcentajeDescuento(BigDecimal porcentajeDescuento) { this.porcentajeDescuento = porcentajeDescuento; }
+    public BigDecimal getCostoEnvio() { return costoEnvio; }
+    public void setCostoEnvio(BigDecimal costoEnvio) { this.costoEnvio = costoEnvio; }
+    public String getTipoEntrega() { return tipoEntrega; }
+    public void setTipoEntrega(String tipoEntrega) { this.tipoEntrega = tipoEntrega; }
+    public String getBarrioEntrega() { return barrioEntrega; }
+    public void setBarrioEntrega(String barrioEntrega) { this.barrioEntrega = barrioEntrega; }
+    public Boolean getAceptaTratamientoDatos() { return aceptaTratamientoDatos; }
+    public void setAceptaTratamientoDatos(Boolean aceptaTratamientoDatos) { this.aceptaTratamientoDatos = aceptaTratamientoDatos; }
+    public LocalDateTime getFechaAceptacionDatos() { return fechaAceptacionDatos; }
+    public void setFechaAceptacionDatos(LocalDateTime fechaAceptacionDatos) { this.fechaAceptacionDatos = fechaAceptacionDatos; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

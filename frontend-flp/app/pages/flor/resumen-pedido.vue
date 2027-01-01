@@ -33,20 +33,37 @@
       </div>
 
       <div class="border-t border-[#FFEDE3] pt-4 mb-6">
+            <div class="space-y-1 text-sm text-[#7A4E2D] mb-3">
+              <div class="flex justify-between">
+                <span>Subtotal</span>
+                <span>${{ formatoPrecio(totalGeneral) }}</span>
+              </div>
+              <div v-if="descuentoPorcentaje > 0" class="flex justify-between text-green-700">
+                <span>Descuento ({{ descuentoPorcentaje }}%)</span>
+                <span>-${{ formatoPrecio(descuentoMonto) }}</span>
+              </div>
+              <div class="flex justify-between">
+                <span>Domicilio</span>
+                <span v-if="form.modoEntrega === 'retiro'">Retiro en local</span>
+                <span v-else-if="domicilioGratis">Gratis</span>
+                <span v-else-if="zonaSeleccionada">${{ formatoPrecio(costoEnvio) }}</span>
+                <span v-else class="text-[#7A4E2D]/50">Selecciona tu barrio</span>
+              </div>
+            </div>
             <div class="flex justify-between text-lg font-lora text-[#7A4E2D]">
               <span>Total</span>
-              <span>${{ formatoPrecio(totalGeneral) }}</span>
+              <span>${{ formatoPrecio(totalFinal) }}</span>
             </div>
             <div class="mt-3">
               <label class="block text-sm text-[#7A4E2D] font-medium mb-2">Tipo de pago</label>
               <div class="flex flex-col sm:flex-row gap-4">
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input type="radio" v-model="pagoCompleto" :value="false" class="accent-[#7A4E2D]" />
-                  <span class="text-sm text-[#7A4E2D]">Pagar 50% inicial (${{ formatoPrecio(totalGeneral * 0.5) }})</span>
+                  <span class="text-sm text-[#7A4E2D]">Pagar 50% inicial (${{ formatoPrecio(totalFinal * 0.5) }})</span>
                 </label>
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input type="radio" v-model="pagoCompleto" :value="true" class="accent-[#7A4E2D]" />
-                  <span class="text-sm text-[#7A4E2D]">Pagar 100% (${{ formatoPrecio(totalGeneral) }})</span>
+                  <span class="text-sm text-[#7A4E2D]">Pagar 100% (${{ formatoPrecio(totalFinal) }})</span>
                 </label>
               </div>
             </div>
@@ -84,19 +101,19 @@
             </div>
             <template v-if="form.modoEntrega === 'domicilio'">
               <div>
-                <label class="block text-sm text-[#7A4E2D] font-medium mb-1">Departamento</label>
-                <select v-model="form.region" @change="form.ciudad = ''"
-                  class="w-full border-2 border-[#FFEDE3] rounded-lg px-3 py-2 text-sm text-[#7A4E2D] focus:outline-none focus:border-[#7A4E2D]">
-                  <option value="" disabled>Selecciona un departamento</option>
-                  <option v-for="dept in departamentos" :key="dept" :value="dept">{{ dept }}</option>
-                </select>
+                <label class="block text-sm text-[#7A4E2D] font-medium mb-1">Ciudad</label>
+                <input :value="'Palmira, Valle del Cauca'" disabled
+                  class="w-full border-2 border-[#FFEDE3] rounded-lg px-3 py-2 text-sm text-[#7A4E2D] bg-gray-50" />
+                <p class="text-xs text-[#7A4E2D]/60 mt-1">Por el momento solo entregamos a domicilio en Palmira.</p>
               </div>
               <div>
-                <label class="block text-sm text-[#7A4E2D] font-medium mb-1">Ciudad</label>
-                <select v-model="form.ciudad" :disabled="!form.region"
-                  class="w-full border-2 border-[#FFEDE3] rounded-lg px-3 py-2 text-sm text-[#7A4E2D] focus:outline-none focus:border-[#7A4E2D] disabled:opacity-60">
-                  <option value="" disabled>{{ form.region ? 'Selecciona tu ciudad' : 'Primero elige el departamento' }}</option>
-                  <option v-for="ciudad in ciudadesDisponibles" :key="ciudad" :value="ciudad">{{ ciudad }}</option>
+                <label class="block text-sm text-[#7A4E2D] font-medium mb-1">Barrio</label>
+                <select v-model="form.barrio"
+                  class="w-full border-2 border-[#FFEDE3] rounded-lg px-3 py-2 text-sm text-[#7A4E2D] focus:outline-none focus:border-[#7A4E2D]">
+                  <option value="" disabled>Selecciona tu barrio</option>
+                  <option v-for="z in zonas" :key="z.id ?? z.barrio" :value="z.barrio">
+                    {{ z.barrio }} — ${{ formatoPrecio(z.precioDomicilio) }}
+                  </option>
                 </select>
               </div>
             </template>
@@ -114,6 +131,16 @@
               <p class="text-xs text-red-600 font-medium mt-1">* La fecha de entrega debe ser al menos 5 días hábiles después de hoy</p>
             </div>
           </div>
+
+          <label class="flex items-start gap-2.5 rounded-lg border-2 border-[#FFEDE3] px-3 py-3 mb-4 cursor-pointer">
+            <input v-model="form.aceptaDatos" type="checkbox" class="mt-0.5 accent-[#7A4E2D]" />
+            <span class="text-xs text-[#7A4E2D]/80 leading-relaxed">
+              Autorizo a Flores Eternas LP el tratamiento de mis datos personales conforme a la
+              <NuxtLink to="/legal/politica-de-privacidad" target="_blank" class="underline font-medium">Política de Privacidad y Tratamiento de Datos</NuxtLink>
+              y los
+              <NuxtLink to="/legal/terminos-y-condiciones" target="_blank" class="underline font-medium">Términos y Condiciones</NuxtLink>.
+            </span>
+          </label>
 
           <!-- Modal error -->
           <div v-if="showError" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="showError = false">
@@ -140,11 +167,11 @@
             </button>
             <button
               @click="pagarAhora"
-              :disabled="pagando || !formValido"
+              :disabled="pagando || !formValido || !ventasActivas"
               class="bg-[#7A4E2D] text-white font-radley px-8 py-3 rounded-full hover:bg-[#5E3A1F] transition flex items-center gap-2 disabled:opacity-50"
             >
-              <Icon icon="mdi:credit-card-outline" class="text-lg" />
-              {{ pagando ? 'Procesando...' : pagoCompleto ? 'Pagar total' : 'Pagar 50%' }}
+              <Icon :icon="ventasActivas ? 'mdi:credit-card-outline' : 'mdi:pause-circle-outline'" class="text-lg" />
+              {{ !ventasActivas ? 'Ventas pausadas temporalmente' : pagando ? 'Procesando...' : pagoCompleto ? 'Pagar total' : 'Pagar 50%' }}
             </button>
           </div>
         </div>
@@ -154,8 +181,8 @@
 <script setup>
 definePageMeta({ layout: 'flor' })
 import { computed, reactive, ref, onMounted } from 'vue'
-import { getDepartamentos, getCiudades } from '~/utils/colombia'
 import { localService } from '~/services/local.service'
+import { promocionService } from '~/services/promocion.service'
 
 function sumarDiasHabiles(desde, dias) {
   const fecha = new Date(desde)
@@ -173,7 +200,9 @@ import { apiClient, ApiError } from '~/services/api-client'
 import { etiquetaUnidad } from '~/models/inventario.model'
 import { formatoPrecio } from '~/utils/formatters'
 import { useToast } from '~/composables/useToast'
+import { useTiendaEstado } from '~/composables/useTiendaEstado'
 
+const { ventasActivas } = useTiendaEstado()
 const store = useRamoPersonalizadoStore()
 const router = useRouter()
 const toast = useToast()
@@ -193,24 +222,22 @@ const form = reactive({
   email: '',
   direccion: '',
   telefono: '',
-  ciudad: '',
-  region: '',
+  ciudad: 'Palmira',
+  region: 'Valle del Cauca',
   fechaEntrega: '',
   modoEntrega: 'domicilio',
   localSeleccionadoId: null,
+  barrio: '',
+  aceptaDatos: false,
 })
 const pagoCompleto = ref(false)
 const pagando = ref(false)
 const errorMsg = ref('')
 const showError = ref(false)
 
-const departamentos = getDepartamentos()
 const locales = ref([])
-
-const ciudadesDisponibles = computed(() => {
-  if (!form.region) return []
-  return getCiudades(form.region)
-})
+const zonas = ref([])
+const promociones = ref({ descuento: null, domicilioGratis: null })
 
 onMounted(async () => {
   try {
@@ -218,14 +245,37 @@ onMounted(async () => {
   } catch {
     locales.value = []
   }
+  try {
+    const [promo, z] = await Promise.all([
+      promocionService.vigentes(),
+      promocionService.zonasActivas('Palmira'),
+    ])
+    promociones.value = promo ?? { descuento: null, domicilioGratis: null }
+    zonas.value = z ?? []
+  } catch {
+    zonas.value = []
+  }
 })
+
+const descuentoPorcentaje = computed(() => Number(promociones.value?.descuento?.porcentaje ?? 0))
+const descuentoMonto = computed(() => descuentoPorcentaje.value
+  ? Math.round((totalGeneral.value * descuentoPorcentaje.value) / 100)
+  : 0)
+const domicilioGratis = computed(() => !!promociones.value?.domicilioGratis)
+const zonaSeleccionada = computed(() => zonas.value.find(z => z.barrio === form.barrio) ?? null)
+const costoEnvio = computed(() => {
+  if (form.modoEntrega !== 'domicilio') return 0
+  if (domicilioGratis.value) return 0
+  return zonaSeleccionada.value?.precioDomicilio ?? 0
+})
+const totalFinal = computed(() => Math.max(0, totalGeneral.value - descuentoMonto.value + costoEnvio.value))
 
 const formValido = computed(() =>
   form.nombre.trim() && form.email.trim() && form.telefono.trim()
-  && form.fechaEntrega
+  && form.fechaEntrega && form.aceptaDatos
   && (form.modoEntrega === 'retiro'
     ? !!form.localSeleccionadoId
-    : (form.direccion.trim() && form.ciudad.trim() && form.region.trim()))
+    : (form.direccion.trim() && !!form.barrio))
 )
 
 const subtotalFlores = computed(() =>
@@ -284,18 +334,26 @@ const validarFormulario = () => {
       toast.error('La fecha de entrega debe ser al menos 5 días hábiles después de hoy')
       return false
     }
+    if (!form.aceptaDatos) {
+      toast.error('Debes autorizar el tratamiento de tus datos personales')
+      return false
+    }
     return true
   }
   if (!telefonoRegex.test(form.telefono)) {
     toast.error('Teléfono no válido')
     return false
   }
-  if (!form.ciudad.trim()) {
-    toast.error('Ciudad obligatoria')
+  if (!form.direccion.trim()) {
+    toast.error('Dirección obligatoria')
     return false
   }
-  if (!form.region.trim()) {
-    toast.error('Región obligatoria')
+  if (!form.barrio || !zonaSeleccionada.value) {
+    toast.error('Selecciona un barrio de Palmira para el domicilio')
+    return false
+  }
+  if (!form.aceptaDatos) {
+    toast.error('Debes autorizar el tratamiento de tus datos personales')
     return false
   }
   if (!form.fechaEntrega) {
@@ -324,6 +382,11 @@ function formatearConflictos(detalles) {
 }
 
 async function pagarAhora() {
+  if (!ventasActivas.value) {
+    errorMsg.value = 'Las ventas están pausadas temporalmente. Intenta nuevamente más tarde.'
+    showError.value = true
+    return
+  }
   if (!validarFormulario()) return
   pagando.value = true
   errorMsg.value = ''
@@ -333,8 +396,8 @@ async function pagarAhora() {
     ? locales.value.find(l => l.id === form.localSeleccionadoId) || null
     : null
   const direccionEntrega = local?.direccion ?? form.direccion
-  const ciudad = local?.ciudad ?? form.ciudad
-  const region = local?.region ?? form.region
+  const ciudad = esRetiro ? local?.ciudad : 'Palmira'
+  const region = esRetiro ? local?.region : 'Valle del Cauca'
 
   const flores = store.floresSeleccionadas.map(f => ({
     tipoFlorId: f.tipoFlor.id,
@@ -370,6 +433,9 @@ async function pagarAhora() {
       flores,
       adiciones,
       pagoCompleto: pagoCompleto.value,
+      tipoEntrega: esRetiro ? 'RETIRO' : 'DOMICILIO',
+      barrioEntrega: esRetiro ? undefined : form.barrio,
+      aceptaTratamientoDatos: true,
       responseUrl: window.location.origin + '/pago/resultado',
     })
 

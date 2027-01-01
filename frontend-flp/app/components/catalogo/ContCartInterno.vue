@@ -98,12 +98,17 @@
         <span>Subtotal</span>
         <span>${{ formatoPrecio(store.subtotal) }} COP</span>
       </div>
+      <div v-if="store.descuentoPorcentaje > 0" class="flex justify-between text-sm text-green-700 font-medium">
+        <span>Descuento ({{ store.descuentoPorcentaje }}%)</span>
+        <span>-${{ formatoPrecio(store.descuentoMonto) }} COP</span>
+      </div>
+      <p class="text-xs text-text-primary/50">El costo de domicilio o retiro se calcula en el siguiente paso.</p>
       <button
         class="w-full bg-btn-primary text-btn-primary-text px-4 py-3 rounded-full text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
-        :disabled="revalidando"
+        :disabled="revalidando || !ventasActivas"
         @click="continuarACheckout"
       >
-        {{ revalidando ? 'Verificando disponibilidad...' : 'Continuar' }}
+        {{ !ventasActivas ? 'Ventas pausadas temporalmente' : revalidando ? 'Verificando disponibilidad...' : 'Continuar' }}
       </button>
     </div>
   </template>
@@ -136,7 +141,28 @@
       <!-- Resumen -->
       <div class="bg-gradient-to-r from-bg-card/60 to-transparent rounded-xl px-4 py-3 border border-border-soft/50">
         <p class="font-semibold text-text-primary text-base">Resumen del pedido</p>
-        <p class="text-text-primary/70 text-sm mt-0.5">{{ store.totalItems }} producto(s) — <span class="font-medium text-text-primary">${{ formatoPrecio(store.subtotal) }} COP</span></p>
+        <p class="text-text-primary/70 text-sm mt-0.5">{{ store.totalItems }} producto(s)</p>
+        <div class="mt-2 space-y-1 text-sm text-text-primary/80">
+          <div class="flex justify-between">
+            <span>Subtotal</span>
+            <span>${{ formatoPrecio(store.subtotal) }} COP</span>
+          </div>
+          <div v-if="store.descuentoPorcentaje > 0" class="flex justify-between text-green-700">
+            <span>Descuento ({{ store.descuentoPorcentaje }}%)</span>
+            <span>-${{ formatoPrecio(store.descuentoMonto) }} COP</span>
+          </div>
+          <div class="flex justify-between">
+            <span>Domicilio</span>
+            <span v-if="store.checkoutForm.modoEntrega === 'retiro'">Retiro en local</span>
+            <span v-else-if="store.promociones.domicilioGratis">Gratis</span>
+            <span v-else-if="store.zonaSeleccionada">${{ formatoPrecio(store.costoEnvio) }} COP</span>
+            <span v-else class="text-text-primary/50">Selecciona tu barrio</span>
+          </div>
+          <div class="flex justify-between font-semibold text-text-primary text-base pt-1 border-t border-border-soft/60">
+            <span>Total</span>
+            <span>${{ formatoPrecio(store.totalFinal) }} COP</span>
+          </div>
+        </div>
       </div>
 
       <!-- Formulario -->
@@ -209,6 +235,21 @@
             >{{ ciudad }}</option>
           </select>
           <select
+            v-else-if="field.key === 'barrio'"
+            :id="'field-' + field.key"
+            v-model="store.checkoutForm.barrio"
+            class="w-full px-4 py-3 border-2 rounded-xl text-[15px] transition-all duration-200 bg-white outline-none"
+            :class="fieldClase(field.key)"
+            @blur="validarCampo(field.key)"
+            @change="limpiarError(field.key)"
+            @focus="fieldFocus = field.key"
+          >
+            <option value="">Seleccione su barrio (Palmira)</option>
+            <option v-for="z in store.zonasEnvio" :key="z.id ?? z.barrio" :value="z.barrio">
+              {{ z.barrio }} — ${{ formatoPrecio(z.precioDomicilio) }}
+            </option>
+          </select>
+          <select
             v-else-if="field.key === 'local'"
             :id="'field-' + field.key"
             v-model="store.checkoutForm.localSeleccionadoId"
@@ -244,6 +285,22 @@
           </p>
         </div>
 
+        <!-- Autorización de tratamiento de datos -->
+        <label class="flex items-start gap-2.5 rounded-xl border border-border-soft bg-bg-card/40 px-3 py-3 cursor-pointer">
+          <input v-model="store.checkoutForm.aceptaDatos" type="checkbox" class="mt-0.5 accent-btn-primary" @change="delete fieldErrors.aceptaDatos" />
+          <span class="text-xs text-text-primary/80 leading-relaxed">
+            Autorizo a Flores Eternas LP el tratamiento de mis datos personales conforme a la
+            <NuxtLink to="/legal/politica-de-privacidad" target="_blank" class="underline font-medium text-text-primary">Política de Privacidad y Tratamiento de Datos</NuxtLink>
+            y la
+            <NuxtLink to="/legal/terminos-y-condiciones" target="_blank" class="underline font-medium text-text-primary">Política de Tratamiento de Datos Personales</NuxtLink>
+            (Términos y Condiciones).
+          </span>
+        </label>
+        <p v-if="fieldErrors.aceptaDatos" class="text-xs text-red-500 -mt-2 flex items-center gap-1">
+          <Icon icon="mdi:alert-circle-outline" class="text-sm" />
+          {{ fieldErrors.aceptaDatos }}
+        </p>
+
         <!-- Modal error -->
         <div v-if="showError" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="cerrarError">
           <div class="bg-white rounded-xl p-6 max-w-sm mx-4 shadow-xl">
@@ -266,13 +323,14 @@
     <div class="border-t border-border-soft px-5 py-4 space-y-2.5 bg-gradient-to-t from-bg-page/50 to-transparent">
       <button
         class="w-full bg-btn-primary text-btn-primary-text px-4 py-3.5 rounded-xl text-[15px] font-semibold hover:opacity-90 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow-md active:scale-[0.98]"
-        :disabled="store.cargando"
+        :disabled="store.cargando || !ventasActivas"
         @click="handleSubmit"
       >
         <div class="flex items-center justify-center gap-2">
           <Icon v-if="store.cargando" icon="mdi:loading" class="text-lg animate-spin" />
+          <Icon v-else-if="!ventasActivas" icon="mdi:pause-circle-outline" class="text-lg" />
           <Icon v-else icon="mdi:check-circle-outline" class="text-lg" />
-          <span>{{ store.cargando ? 'Procesando...' : 'Realizar Pedido' }}</span>
+          <span>{{ !ventasActivas ? 'Ventas pausadas temporalmente' : store.cargando ? 'Procesando...' : 'Realizar Pedido' }}</span>
         </div>
       </button>
       <button class="w-full text-sm text-text-primary/50 hover:text-text-primary transition-colors py-1.5 flex items-center justify-center gap-1" @click="store.modoCheckout = 'cart'">
@@ -290,8 +348,10 @@ import { getDepartamentos, getCiudades } from '../../utils/colombia'
 import { localService } from '../../services/local.service'
 import type { Local } from '../../models/local.model'
 import { formatoPrecio } from '~/utils/formatters'
+import { useTiendaEstado } from '~/composables/useTiendaEstado'
 
 const store = useCartStore()
+const { ventasActivas } = useTiendaEstado()
 
 const emit = defineEmits<{
   realizarPedido: []
@@ -319,7 +379,20 @@ onMounted(async () => {
   } catch {
     locales.value = []
   }
+  if (!store.promocionesCargadas) {
+    store.cargarPromociones()
+  }
 })
+
+watch(() => store.checkoutForm.modoEntrega, (modo) => {
+  if (modo === 'domicilio') {
+    store.checkoutForm.region = 'Valle del Cauca'
+    store.checkoutForm.ciudad = 'Palmira'
+  } else {
+    store.checkoutForm.barrio = ''
+    delete fieldErrors.value.barrio
+  }
+}, { immediate: true })
 
 function onRegionChange() {
   limpiarError('region')
@@ -339,7 +412,7 @@ watch(() => store.errorMsg, (val) => {
   }
 })
 
-type CampoKey = 'nombre' | 'email' | 'cedula' | 'telefono' | 'direccion' | 'fechaEntrega' | 'ciudad' | 'region' | 'local'
+type CampoKey = 'nombre' | 'email' | 'cedula' | 'telefono' | 'direccion' | 'fechaEntrega' | 'ciudad' | 'region' | 'local' | 'barrio'
 
 const camposBase: { key: CampoKey; label: string; icon: string; type: string; placeholder: string; obligatorio: boolean }[] = [
   { key: 'nombre', label: 'Nombre completo', icon: 'mdi:account-outline', type: 'text', placeholder: '¿Quién recibe el ramo?', obligatorio: true },
@@ -367,7 +440,12 @@ const campos = computed(() => {
       { key: 'local' as CampoKey, label: 'Punto de retiro', icon: 'mdi:storefront-outline', type: 'text', placeholder: '', obligatorio: true },
     ]
   }
-  return base
+  const sinUbicacion = base.filter(c => c.key !== 'region' && c.key !== 'ciudad')
+  const indiceDireccion = sinUbicacion.findIndex(c => c.key === 'direccion')
+  const barrioCampo = { key: 'barrio' as CampoKey, label: 'Barrio (Palmira)', icon: 'mdi:map-marker-radius-outline', type: 'text', placeholder: '', obligatorio: true }
+  const resultado = [...sinUbicacion]
+  resultado.splice(indiceDireccion >= 0 ? indiceDireccion + 1 : resultado.length, 0, barrioCampo)
+  return resultado
 })
 
 function fieldClase(key: string): string {
@@ -379,9 +457,18 @@ function fieldClase(key: string): string {
 
 function validarCampo(key: string) {
   let val = String(store.checkoutForm[key as CampoKey] ?? '').trim()
-  const label = key === 'local' ? 'Punto de retiro' : camposBase.find(c => c.key === key)?.label ?? key
+  const label = key === 'local' ? 'Punto de retiro'
+    : key === 'barrio' ? 'Barrio'
+    : camposBase.find(c => c.key === key)?.label ?? key
   if (key === 'local') {
     val = store.checkoutForm.localSeleccionadoId ? String(store.checkoutForm.localSeleccionadoId) : ''
+  }
+  if (key === 'barrio') {
+    val = store.checkoutForm.barrio || ''
+    if (val && !store.zonasEnvio.some(z => z.barrio === val)) {
+      fieldErrors.value[key] = 'Selecciona un barrio cubierto en Palmira.'
+      return false
+    }
   }
   if (!val) {
     fieldErrors.value[key] = `${label} es obligatorio.`
@@ -421,6 +508,12 @@ function validarTodo(): boolean {
       }
       if (!validarCampo(extra)) ok = false
     }
+  }
+  if (!store.checkoutForm.aceptaDatos) {
+    fieldErrors.value.aceptaDatos = 'Debes autorizar el tratamiento de tus datos personales para continuar.'
+    ok = false
+  } else {
+    delete fieldErrors.value.aceptaDatos
   }
   return ok
 }

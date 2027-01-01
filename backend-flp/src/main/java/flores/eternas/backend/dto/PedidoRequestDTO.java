@@ -48,6 +48,20 @@ public class PedidoRequestDTO {
 
     private String responseUrl;
 
+    private String tipoEntrega;
+    private String barrioEntrega;
+    private Boolean aceptaTratamientoDatos;
+    private String versionPoliticaDatos;
+
+    public String getTipoEntrega() { return tipoEntrega; }
+    public void setTipoEntrega(String tipoEntrega) { this.tipoEntrega = tipoEntrega; }
+    public String getBarrioEntrega() { return barrioEntrega; }
+    public void setBarrioEntrega(String barrioEntrega) { this.barrioEntrega = barrioEntrega; }
+    public Boolean getAceptaTratamientoDatos() { return aceptaTratamientoDatos; }
+    public void setAceptaTratamientoDatos(Boolean aceptaTratamientoDatos) { this.aceptaTratamientoDatos = aceptaTratamientoDatos; }
+    public String getVersionPoliticaDatos() { return versionPoliticaDatos; }
+    public void setVersionPoliticaDatos(String versionPoliticaDatos) { this.versionPoliticaDatos = versionPoliticaDatos; }
+
     public String getResponseUrl() { return responseUrl; }
     public void setResponseUrl(String responseUrl) { this.responseUrl = responseUrl; }
 

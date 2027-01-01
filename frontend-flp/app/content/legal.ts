@@ -59,7 +59,15 @@ export const LEGAL_PAGES: LegalPage[] = [
         ],
       },
       {
-        titulo: '6. Modificaciones',
+        titulo: '6. Tratamiento de datos personales',
+        parrafos: [
+          'Al realizar un pedido, el cliente autoriza de manera previa, expresa e informada a Flores Eternas LP para recolectar, almacenar, usar, circular y suprimir sus datos personales (nombre, correo electrónico, teléfono, cédula y dirección de entrega) con las finalidades de procesar el pedido, coordinarlo y entregarlo, atender novedades, cumplir obligaciones legales, contables y tributarias, y contactarle sobre su compra.',
+          `Esta autorización se otorga conforme a la Ley 1581 de 2012, el Decreto 1377 de 2013 y demás normas concordantes. El titular puede conocer, actualizar, rectificar y suprimir su información o revocar la autorización escribiendo a ${CONTACTO}.`,
+          'El detalle completo del tratamiento, finalidades, derechos del titular y medidas de seguridad se encuentra en la Política de Privacidad y Tratamiento de Datos Personales publicada en este sitio.',
+        ],
+      },
+      {
+        titulo: '7. Modificaciones',
         parrafos: [
           'Flores Eternas LP puede actualizar estos términos en cualquier momento. La versión vigente estará publicada en esta página.',
         ],
@@ -103,9 +111,22 @@ export const LEGAL_PAGES: LegalPage[] = [
         ],
       },
       {
-        titulo: '5. Seguridad y conservación',
+        titulo: '5. Autorización y consentimiento',
+        parrafos: [
+          'Al finalizar una compra, el cliente marca de forma obligatoria la casilla de autorización de tratamiento de datos personales. Flores Eternas LP registra la fecha y hora de dicha autorización junto con el pedido, así como la versión de esta política vigente al momento de la aceptación.',
+          'La autorización puede ser revocada en cualquier momento mediante comunicación escrita al correo de contacto, sin efecto retroactivo sobre tratamientos ya realizados.',
+        ],
+      },
+      {
+        titulo: '6. Seguridad y conservación',
         parrafos: [
           'Adoptamos medidas razonables de seguridad para proteger tu información y la conservamos durante el tiempo necesario para las finalidades descritas y las obligaciones legales.',
+        ],
+      },
+      {
+        titulo: '7. Transferencias y encargados',
+        parrafos: [
+          'La información se almacena en servidores de terceros que actúan como encargados del tratamiento y la pasarela de pagos Wompi procesa los datos necesarios para la transacción. Con ellos se suscriben o exigen medidas contractuales y técnicas de protección equivalentes.',
         ],
       },
     ],

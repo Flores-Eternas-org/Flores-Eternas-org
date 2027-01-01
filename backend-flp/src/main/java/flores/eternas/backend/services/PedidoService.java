@@ -51,6 +51,9 @@ public class PedidoService {
     private final ReservaStockService reservaStockService;
     private final ReservaInsumoService reservaInsumoService;
     private final TipoFlorService tipoFlorService;
+    private final PromocionService promocionService;
+    private final ZonaEnvioService zonaEnvioService;
+    private final TiendaService tiendaService;
 
     @Value("${frontend.url}")
     private String frontendUrl;
@@ -71,7 +74,10 @@ public class PedidoService {
             EmailService emailService,
             ReservaStockService reservaStockService,
             ReservaInsumoService reservaInsumoService,
-            TipoFlorService tipoFlorService) {
+            TipoFlorService tipoFlorService,
+            PromocionService promocionService,
+            ZonaEnvioService zonaEnvioService,
+            TiendaService tiendaService) {
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
         this.inventarioRepository = inventarioRepository;
@@ -88,6 +94,18 @@ public class PedidoService {
         this.reservaStockService = reservaStockService;
         this.reservaInsumoService = reservaInsumoService;
         this.tipoFlorService = tipoFlorService;
+        this.promocionService = promocionService;
+        this.zonaEnvioService = zonaEnvioService;
+        this.tiendaService = tiendaService;
+    }
+
+    private void validarVentasActivas() {
+        if (!tiendaService.ventasActivas()) {
+            String mensaje = tiendaService.mensajePausaSiAplica();
+            throw new ValidacionException(mensaje != null && !mensaje.isBlank()
+                    ? mensaje
+                    : "Las ventas están pausadas temporalmente. Intenta nuevamente más tarde.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -98,6 +116,7 @@ public class PedidoService {
 
     @Transactional
     public Pedido crearPedidoPersonalizadoPendiente(CrearPedidoRequest request) {
+        validarVentasActivas();
         if (request.getFlores() == null || request.getFlores().isEmpty()) {
             throw new ValidacionException("Debe incluir al menos una flor en el pedido.");
         }
@@ -190,8 +209,11 @@ public class PedidoService {
             fechaEntrega = fechaMinima;
         }
 
+        validarConsentimiento(request.getAceptaTratamientoDatos());
+
         Pedido pedido = new Pedido();
-        pedido.setTotalPedido(total);
+        aplicarTotales(pedido, total, request.getTipoEntrega(), request.getBarrioEntrega(),
+                request.getCiudad(), request.getAceptaTratamientoDatos(), request.getVersionPoliticaDatos());
         pedido.setDireccionEntrega(request.getDireccionEntrega());
         pedido.setCiudad(request.getCiudad());
         pedido.setRegion(request.getRegion());
@@ -240,6 +262,7 @@ public class PedidoService {
 
     @Transactional
     public Pedido crearPedidoPendiente(PedidoRequestDTO request) {
+        validarVentasActivas();
         LocalDate hoy = LocalDate.now();
         boolean tienePersonalizados = request.getFloresPersonalizadas() != null && !request.getFloresPersonalizadas().isEmpty();
 
@@ -430,8 +453,11 @@ public class PedidoService {
             }
         }
 
+        validarConsentimiento(request.getAceptaTratamientoDatos());
+
         Pedido pedido = new Pedido();
-        pedido.setTotalPedido(total);
+        aplicarTotales(pedido, total, request.getTipoEntrega(), request.getBarrioEntrega(),
+                request.getCiudad(), request.getAceptaTratamientoDatos(), request.getVersionPoliticaDatos());
         pedido.setDireccionEntrega(request.getDireccionEntrega());
         pedido.setFechaEntrega(request.getFechaEntrega());
         pedido.setFechaCreacion(LocalDateTime.now());
@@ -682,6 +708,77 @@ public class PedidoService {
         log.info("Notificación enviada a {} por estado {}", email, estado);
     }
 
+    private void validarConsentimiento(Boolean aceptaTratamientoDatos) {
+        if (Boolean.FALSE.equals(aceptaTratamientoDatos)) {
+            throw new ValidacionException("Debes autorizar el tratamiento de tus datos personales para continuar.");
+        }
+    }
+
+    /**
+     * Calcula subtotal, descuento global vigente, costo de envio (domicilio o retiro)
+     * y total final del pedido, y deja los valores listos en la entidad.
+     */
+    private void aplicarTotales(Pedido pedido, BigDecimal subtotal, String tipoEntrega,
+                                String barrioEntrega, String ciudad,
+                                Boolean aceptaTratamientoDatos, String versionPolitica) {
+        BigDecimal subtotalSeguro = subtotal != null ? subtotal : BigDecimal.ZERO;
+        LocalDate hoy = LocalDate.now();
+
+        BigDecimal porcentaje = BigDecimal.ZERO;
+        DescuentoGlobal descuentoVigente = promocionService.descuentoVigenteEntidad(hoy);
+        if (descuentoVigente != null && descuentoVigente.getPorcentaje() != null
+                && descuentoVigente.getPorcentaje().signum() > 0) {
+            porcentaje = descuentoVigente.getPorcentaje();
+        }
+        BigDecimal descuento = subtotalSeguro
+                .multiply(porcentaje)
+                .divide(BigDecimal.valueOf(100), 0, java.math.RoundingMode.HALF_UP);
+
+        BigDecimal costoEnvio = BigDecimal.ZERO;
+        String entregaNormalizada = tipoEntrega != null ? tipoEntrega.trim().toUpperCase() : null;
+        String barrioNormalizado = null;
+        if (entregaNormalizada != null) {
+            if (!entregaNormalizada.equals("DOMICILIO") && !entregaNormalizada.equals("RETIRO")) {
+                throw new ValidacionException("Tipo de entrega inválido: " + tipoEntrega);
+            }
+            if (entregaNormalizada.equals("DOMICILIO")) {
+                if (ciudad == null || !ciudad.trim().equalsIgnoreCase("Palmira")) {
+                    throw new ValidacionException("Por el momento solo realizamos entregas a domicilio en Palmira.");
+                }
+                ZonaEnvio zona = zonaEnvioService.buscarActivaPorBarrio(ciudad.trim(), barrioEntrega);
+                barrioNormalizado = zona.getBarrio();
+                boolean domicilioGratis = promocionService.domicilioGratisVigenteEntidad(hoy) != null;
+                costoEnvio = domicilioGratis
+                        ? BigDecimal.ZERO
+                        : (zona.getPrecioDomicilio() != null ? zona.getPrecioDomicilio() : BigDecimal.ZERO);
+            }
+        }
+
+        BigDecimal total = subtotalSeguro.subtract(descuento).add(costoEnvio);
+        if (total.signum() < 0) {
+            total = BigDecimal.ZERO;
+        }
+
+        pedido.setSubtotal(subtotalSeguro);
+        pedido.setDescuento(descuento);
+        pedido.setPorcentajeDescuento(porcentaje);
+        pedido.setCostoEnvio(costoEnvio);
+        pedido.setTotalPedido(total);
+        pedido.setTipoEntrega(entregaNormalizada);
+        pedido.setBarrioEntrega(barrioNormalizado);
+        pedido.setAceptaTratamientoDatos(aceptaTratamientoDatos);
+        if (Boolean.TRUE.equals(aceptaTratamientoDatos)) {
+            pedido.setFechaAceptacionDatos(LocalDateTime.now());
+            pedido.setVersionPoliticaDatos(versionPolitica != null && !versionPolitica.isBlank()
+                    ? versionPolitica : promocionService.getVersionPolitica());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public PedidoResponseDTO mapearPedido(Pedido pedido) {
+        return toResponseDTO(pedido);
+    }
+
     private LocalDate sumarDiasHabiles(LocalDate desde, int dias) {
         LocalDate resultado = desde;
         int agregados = 0;
@@ -715,6 +812,14 @@ public class PedidoService {
         dto.setRequiereRevision(Boolean.TRUE.equals(pedido.getRequiereRevision()));
         dto.setNotaRevision(pedido.getNotaRevision());
         dto.setMensaje(null);
+        dto.setSubtotal(pedido.getSubtotal() != null ? pedido.getSubtotal() : pedido.getTotalPedido());
+        dto.setDescuento(pedido.getDescuento() != null ? pedido.getDescuento() : BigDecimal.ZERO);
+        dto.setPorcentajeDescuento(pedido.getPorcentajeDescuento());
+        dto.setCostoEnvio(pedido.getCostoEnvio() != null ? pedido.getCostoEnvio() : BigDecimal.ZERO);
+        dto.setTipoEntrega(pedido.getTipoEntrega());
+        dto.setBarrioEntrega(pedido.getBarrioEntrega());
+        dto.setAceptaTratamientoDatos(pedido.getAceptaTratamientoDatos());
+        dto.setFechaAceptacionDatos(pedido.getFechaAceptacionDatos());
         dto.setItems(populateItems(pedido.getId()));
         return dto;
     }

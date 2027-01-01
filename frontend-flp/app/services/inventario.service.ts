@@ -16,6 +16,10 @@ export const inventarioService = {
 
   eliminar(id: number) {
     return apiClient.del(`/api/inventario/${id}`)
+  },
+
+  registrarEntrada(id: number, data: { cantidad: number; costoUnitario: number; motivo?: string }) {
+    return apiClient.post<Inventario>(`/api/inventario/${id}/entrada`, data)
   }
 
 }

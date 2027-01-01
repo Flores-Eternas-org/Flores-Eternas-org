@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen">
+  <div class="min-h-full">
     <section class="bg-white rounded-xl p-6 shadow-sm border border-border-soft">
       <InventarioSection />
     </section>

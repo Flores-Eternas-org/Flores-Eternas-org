@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen space-y-8">
+  <div class="min-h-full space-y-8">
     <section class="bg-white rounded-xl p-6 shadow-sm border border-border-soft">
       <EventosSection />
     </section>

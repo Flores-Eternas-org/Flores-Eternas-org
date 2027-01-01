@@ -136,10 +136,22 @@ export const useInventarioStore = defineStore('inventario', () => {
     await cargarInventario()
   }
 
+  async function registrarEntrada(id: number, data: { cantidad: number; costoUnitario: number; motivo?: string }): Promise<boolean> {
+    error.value = null
+    try {
+      await inventarioService.registrarEntrada(id, data)
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : 'Error al registrar la entrada de stock'
+      return false
+    }
+    await cargarInventario()
+    return true
+  }
+
   return {
     productos, loading, error,
     nombre, descripcion, precioCosto, precioVenta, stock, unidadMedida, tipo,
     editandoId, esEdicion,
-    cargarInventario, guardarProducto, editarProducto, eliminarProducto, resetForm
+    cargarInventario, guardarProducto, editarProducto, eliminarProducto, resetForm, registrarEntrada
   }
 })

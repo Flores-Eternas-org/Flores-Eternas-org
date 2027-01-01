@@ -136,7 +136,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen">
+  <div class="min-h-full">
     <section class="bg-white rounded-xl p-6 shadow-sm border border-border-soft">
       <div class="flex items-center gap-4 mb-6">
         <button @click="router.push('/admin/pedidos')"

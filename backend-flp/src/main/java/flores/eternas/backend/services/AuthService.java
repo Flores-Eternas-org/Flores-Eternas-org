@@ -98,7 +98,7 @@ public class AuthService {
                 kv("userAgent", getUserAgent())
             );
 
-            return new LoginResponse(token, Rol.ADMIN.name(), request.getNombre());
+            return new LoginResponse(token, Rol.ADMIN.name(), request.getNombre(), request.getCorreo());
         } catch (RegistroCerradoException | CredencialesInvalidasException e) {
             adminLog.warn("register",
                 kv("resultado", "FALLIDO"),
@@ -154,7 +154,7 @@ public class AuthService {
                 kv("userAgent", getUserAgent())
             );
 
-            return new LoginResponse(token, usuario.getRol().name(), nombre);
+            return new LoginResponse(token, usuario.getRol().name(), nombre, usuario.getCorreoElectronico());
         } catch (CredencialesInvalidasException e) {
             adminLog.warn("login",
                 kv("resultado", "FALLIDO"),

@@ -84,4 +84,31 @@ public class Pedido extends AbstractEntity {
 
     @Column(name = "monto_esperado_centavos")
     private Long montoEsperadoCentavos;
+
+    @Column(name = "subtotal")
+    private BigDecimal subtotal;
+
+    @Column(name = "descuento")
+    private BigDecimal descuento;
+
+    @Column(name = "porcentaje_descuento", precision = 5, scale = 2)
+    private BigDecimal porcentajeDescuento;
+
+    @Column(name = "costo_envio")
+    private BigDecimal costoEnvio;
+
+    @Column(name = "tipo_entrega", length = 20)
+    private String tipoEntrega;
+
+    @Column(name = "barrio_entrega", length = 120)
+    private String barrioEntrega;
+
+    @Column(name = "acepta_tratamiento_datos")
+    private Boolean aceptaTratamientoDatos;
+
+    @Column(name = "fecha_aceptacion_datos")
+    private LocalDateTime fechaAceptacionDatos;
+
+    @Column(name = "version_politica_datos", length = 30)
+    private String versionPoliticaDatos;
 }

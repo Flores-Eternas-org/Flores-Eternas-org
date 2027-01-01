@@ -23,6 +23,7 @@ public class DataSeeder implements CommandLineRunner {
     private final LocalRepository localRepository;
     private final PasswordEncoder passwordEncoder;
     private final TipoFlorPrecioRepository tipoFlorPrecioRepository;
+    private final ZonaEnvioRepository zonaEnvioRepository;
 
     public DataSeeder(CategoriaRamoRepository categoriaRamoRepository,
                       TipoFlorRepository tipoFlorRepository,
@@ -31,7 +32,8 @@ public class DataSeeder implements CommandLineRunner {
                       UsuarioRepository usuarioRepository,
                       LocalRepository localRepository,
                       PasswordEncoder passwordEncoder,
-                      TipoFlorPrecioRepository tipoFlorPrecioRepository) {
+                      TipoFlorPrecioRepository tipoFlorPrecioRepository,
+                      ZonaEnvioRepository zonaEnvioRepository) {
         this.categoriaRamoRepository = categoriaRamoRepository;
         this.tipoFlorRepository = tipoFlorRepository;
         this.colorFlorRepository = colorFlorRepository;
@@ -40,6 +42,7 @@ public class DataSeeder implements CommandLineRunner {
         this.localRepository = localRepository;
         this.passwordEncoder = passwordEncoder;
         this.tipoFlorPrecioRepository = tipoFlorPrecioRepository;
+        this.zonaEnvioRepository = zonaEnvioRepository;
     }
 
     @Override
@@ -64,7 +67,26 @@ public class DataSeeder implements CommandLineRunner {
             localPrincipal.setCiudad("Palmira");
             localPrincipal.setRegion("Valle del Cauca");
             localPrincipal.setActivo(true);
+            localPrincipal.setLatitud(new BigDecimal("3.5353000"));
+            localPrincipal.setLongitud(new BigDecimal("-76.3036000"));
             localRepository.save(localPrincipal);
+        }
+
+        if (zonaEnvioRepository.count() == 0) {
+            String[] barriosCercanos = {
+                    "Centro", "El Prado", "La Merced", "Las Delicias", "Santa Bárbara",
+                    "Versalles", "La Rivera", "Sesquicentenario", "Antonio Nariño", "La Emilia"
+            };
+            String[] barriosLejanos = {
+                    "Llano Grande", "La Reforma", "Coronado", "Zamorano", "Rozo",
+                    "El Bosque", "La Floresta", "Los Naranjos", "San Pedro", "Alameda"
+            };
+            for (String barrio : barriosCercanos) {
+                guardarZona(barrio, new BigDecimal("5000"));
+            }
+            for (String barrio : barriosLejanos) {
+                guardarZona(barrio, new BigDecimal("6000"));
+            }
         }
 
         if (categoriaRamoRepository.count() > 0) {
@@ -201,6 +223,15 @@ public class DataSeeder implements CommandLineRunner {
         ramo4.setDetallesRamo(List.of(detalle4));
 
         ramoRepository.save(ramo4);
+    }
+
+    private void guardarZona(String barrio, BigDecimal precio) {
+        ZonaEnvio zona = new ZonaEnvio();
+        zona.setBarrio(barrio);
+        zona.setCiudad("Palmira");
+        zona.setPrecioDomicilio(precio);
+        zona.setActivo(true);
+        zonaEnvioRepository.save(zona);
     }
 
     private void agregarPrecioBase(TipoFlor flor, BigDecimal precio) {

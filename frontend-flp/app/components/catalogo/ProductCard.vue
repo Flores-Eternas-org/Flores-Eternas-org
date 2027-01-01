@@ -40,26 +40,36 @@
         {{ producto.descripcionCorta }}
       </p>
       <p v-else class="text-xs text-text-primary/60 flex-1">&nbsp;</p>
-      <p class="text-sm text-text-primary/70 font-medium">
-        {{ formatoPrecio(producto.precio) }} COP
-      </p>
+      <div class="flex items-baseline gap-2 flex-wrap">
+        <p class="text-sm font-medium" :class="descuentoPct > 0 ? 'text-green-700' : 'text-text-primary/70'">
+          {{ formatoPrecio(precioFinal) }} COP
+        </p>
+        <p v-if="descuentoPct > 0" class="text-xs text-text-primary/40 line-through">
+          {{ formatoPrecio(producto.precio) }}
+        </p>
+        <span v-if="descuentoPct > 0" class="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">
+          -{{ descuentoPct }}%
+        </span>
+      </div>
     </div>
 
     <button
       class="w-full flex items-center justify-center gap-2 bg-btn-primary text-btn-primary-text px-4 py-2.5 rounded-full text-sm font-medium hover:opacity-90 transition-opacity duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
-      :disabled="!disponible"
+      :disabled="!disponible || !ventasActivas"
       @click.stop="agregarAlCarrito"
     >
-      <Icon :icon="disponible ? 'mdi:cart-outline' : 'mdi:package-variant-closed'" class="text-lg" />
-      {{ disponible ? 'añadir al carrito' : 'Agotado' }}
+      <Icon :icon="!ventasActivas ? 'mdi:pause-circle-outline' : disponible ? 'mdi:cart-outline' : 'mdi:package-variant-closed'" class="text-lg" />
+      {{ !ventasActivas ? 'Ventas pausadas' : disponible ? 'añadir al carrito' : 'Agotado' }}
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import type { RamoResumen } from '../../models/catalogo.model'
 import { formatoPrecio } from '~/utils/formatters'
+import { useCartStore } from '~/stores/cart.store'
+import { useTiendaEstado } from '~/composables/useTiendaEstado'
 
 const props = defineProps<{
   producto: RamoResumen
@@ -71,10 +81,21 @@ const emit = defineEmits<{
 }>()
 
 const imgError = ref(false)
+const cart = useCartStore()
+const { ventasActivas } = useTiendaEstado()
 const disponible = computed(() => props.producto.disponibleEfectivo ?? props.producto.disponible)
 
+const descuentoPct = computed(() => Number(cart.promociones?.descuento?.porcentaje ?? 0))
+const precioFinal = computed(() => descuentoPct.value > 0
+  ? Math.round(props.producto.precio * (1 - descuentoPct.value / 100))
+  : props.producto.precio)
+
+onMounted(() => {
+  if (!cart.promocionesCargadas) cart.cargarPromociones()
+})
+
 function agregarAlCarrito() {
-  if (!disponible.value) return
+  if (!disponible.value || !ventasActivas.value) return
   emit('add-to-cart', props.producto)
 }
 

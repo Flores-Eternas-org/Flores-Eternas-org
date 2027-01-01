@@ -34,8 +34,10 @@ import ContCartInterno from './ContCartInterno.vue'
 import { apiClient, ApiError } from '~/services/api-client'
 import { localService } from '~/services/local.service'
 import type { Local } from '~/models/local.model'
+import { useTiendaEstado } from '~/composables/useTiendaEstado'
 
 const store = useCartStore()
+const { ventasActivas } = useTiendaEstado()
 
 const props = defineProps<{ soloSidebar?: boolean; soloOverlay?: boolean }>()
 
@@ -91,6 +93,10 @@ function datosEntrega() {
 
 async function handleRealizarPedido() {
   store.errorMsg = ''
+  if (!ventasActivas.value) {
+    store.errorMsg = 'Las ventas están pausadas temporalmente. Intenta nuevamente más tarde.'
+    return
+  }
   const f = store.checkoutForm
   const esRetiro = f.modoEntrega === 'retiro'
   if (!f.nombre || !f.email || !f.fechaEntrega || !f.telefono) {
@@ -108,6 +114,14 @@ async function handleRealizarPedido() {
   const datos = datosEntrega()
   if (!esRetiro && (!datos.direccion || !datos.ciudad || !datos.region)) {
     store.errorMsg = 'Completa la dirección, ciudad y departamento de entrega.'
+    return
+  }
+  if (!esRetiro && !f.barrio) {
+    store.errorMsg = 'Debes seleccionar tu barrio para el domicilio en Palmira.'
+    return
+  }
+  if (!f.aceptaDatos) {
+    store.errorMsg = 'Debes autorizar el tratamiento de tus datos personales para continuar.'
     return
   }
 
@@ -152,6 +166,9 @@ async function handleRealizarPedido() {
         : undefined,
       cedulaCliente: f.cedula || undefined,
       telefonoCliente: normalizarTelefono(f.telefono) || undefined,
+      tipoEntrega: esRetiro ? 'RETIRO' : 'DOMICILIO',
+      barrioEntrega: esRetiro ? undefined : f.barrio,
+      aceptaTratamientoDatos: true,
       responseUrl: window.location.origin + '/pago/resultado',
     })
 
